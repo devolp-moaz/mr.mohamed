@@ -612,7 +612,10 @@ function renderPrivacyStandalonePage() {
 
 function renderLayout(title, settings, student, isStaff, bodyHtml, options = {}) {
   const showLandingAdminAvatar = Boolean(options.showLandingAdminAvatar);
-  const showSupportWidget = Boolean(student && !isStaff && options.showSupportWidget === true);
+  const showSupportWidget = Boolean(
+    student &&
+    (options.showSupportWidget === true || (!isStaff && options.showSupportWidget !== false))
+  );
   const noticeStart = Date.parse(settings.global_notice_start || "");
   const noticeEnd = Date.parse(settings.global_notice_end || "");
   const noticeNow = Date.now();
@@ -1542,7 +1545,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       justify-content: center;
       cursor: pointer;
       box-shadow: 0 14px 32px rgba(93, 111, 232, 0.38);
-      z-index: 80;
+      z-index: 110;
       transition: transform 0.18s ease, box-shadow 0.2s ease;
     }
     .support-fab-btn:hover {
