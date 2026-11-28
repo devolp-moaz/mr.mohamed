@@ -638,7 +638,10 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     ? [...BRANCHES]
     : (student && Array.isArray(student.branches) ? student.branches.map(String).filter(Boolean) : []);
   const canUseArabicTutor = studentSubscribedBranches.length > 0;
-  const showArabicAssistant = Boolean(student && !isStaff && options.showArabicAssistant === true);
+  const showArabicAssistant = Boolean(
+    student &&
+    (options.showArabicAssistant === true || (!isStaff && options.showArabicAssistant !== false))
+  );
 
   const ytHref = safeExternalUrl(settings.youtube_url);
   const ttHref = safeExternalUrl(settings.tiktok_url);
@@ -1801,7 +1804,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       position: fixed;
       left: 20px;
       bottom: 82px;
-      z-index: 82;
+      z-index: 109;
       height: 54px;
       border: 1.5px solid rgba(101, 191, 177, 0.48);
       border-radius: 999px;
