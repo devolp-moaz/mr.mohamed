@@ -740,6 +740,22 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       color: var(--txt);
       border-color: rgba(125, 211, 252, 0.15);
     }
+    body.dark .support-chat-window,
+    body.dark .arabic-ai-window {
+      background: #17232d;
+      color: #ffffff;
+    }
+    body.dark .support-chat-body,
+    body.dark .support-chat-window input,
+    body.dark .arabic-ai-body,
+    body.dark .arabic-ai-window input {
+      color: #ffffff;
+    }
+    body:not(.dark) .support-chat-window,
+    body:not(.dark) .arabic-ai-window {
+      background: #fffdf8;
+      color: #18343a;
+    }
     body.dark input:focus,
     body.dark select:focus,
     body.dark textarea:focus {
@@ -2594,7 +2610,6 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
   ${showSupportWidget ? `
     <button type="button" class="support-fab-btn" id="supportFabBtn" title="الدعم الفني" aria-label="الدعم الفني">
       <span class="support-fab-icon">🎧</span>
-      <span>الدعم الفني</span>
       <span class="support-fab-dot hidden-badge" id="supportChatBadge">0</span>
     </button>
 
@@ -2773,6 +2788,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     (function setupForumReplyAttachments() {
       document.querySelectorAll(".forum-reply-form").forEach(function (form) {
         const imageInput = form.querySelector(".forum-reply-image-file");
+        const audioInput = form.querySelector(".forum-reply-audio-file");
         const imageField = form.querySelector('input[name="reply_image_url"], input[name="image_url"]');
         const audioField = form.querySelector('input[name="reply_audio_url"], input[name="audio_url"]');
         const recordButton = form.querySelector(".forum-reply-record");
@@ -2794,6 +2810,27 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
           reader.readAsDataURL(file);
         });
 
+        audioInput?.addEventListener("change", function () {
+          const file = audioInput.files && audioInput.files[0];
+          if (!file) return;
+          if (!/^audio\//i.test(file.type) && !/\.(mp3|m4a|aac|wav|ogg|webm|mpeg|mp4)$/i.test(file.name)) {
+            alert("يرجى اختيار ملف صوتي فقط.");
+            audioInput.value = "";
+            return;
+          }
+          if (file.size > 650 * 1024) {
+            alert("حجم ملف الصوت يجب ألا يتجاوز 650 كيلوبايت.");
+            audioInput.value = "";
+            return;
+          }
+          const reader = new FileReader();
+          reader.onload = function () {
+            if (audioField) audioField.value = String(reader.result || "");
+            if (recordButton) recordButton.textContent = "✓ تم إرفاق الصوت";
+          };
+          reader.readAsDataURL(file);
+        });
+
         recordButton?.addEventListener("click", async function () {
           if (recorder && recorder.state === "recording") {
             recorder.stop();
@@ -2806,7 +2843,13 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
           }
           try {
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            recorder = new MediaRecorder(stream);
+            const supportedMime = [
+              "audio/webm;codecs=opus",
+              "audio/webm",
+              "audio/ogg;codecs=opus",
+              "audio/mp4"
+            ].find(function (mime) { return MediaRecorder.isTypeSupported ? MediaRecorder.isTypeSupported(mime) : mime === "audio/webm"; });
+            recorder = supportedMime ? new MediaRecorder(stream, { mimeType: supportedMime }) : new MediaRecorder(stream);
             recordingChunks = [];
             recorder.addEventListener("dataavailable", function (event) {
               if (event.data.size) recordingChunks.push(event.data);
@@ -2814,7 +2857,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
             recorder.addEventListener("stop", function () {
               stream.getTracks().forEach(function (track) { track.stop(); });
               const audioBlob = new Blob(recordingChunks, { type: recorder.mimeType || "audio/webm" });
-              if (audioBlob.size > 400 * 1024) {
+              if (audioBlob.size > 650 * 1024) {
                 alert("حجم التسجيل تجاوز الحد المسموح. سجّل مقطعاً أقصر.");
                 return;
               }
@@ -3084,11 +3127,19 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       const toggleEl = document.getElementById("themeToggle");
       const labelEl = document.getElementById("themeLabelText");
       const savedTheme = localStorage.getItem("nb_py_theme");
-      const isDark = savedTheme === "dark";
+      const cairoHour = Number(new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Africa/Cairo",
+        hour: "2-digit",
+        hour12: false
+      }).format(new Date()).slice(0, 2));
+      const isDark = savedTheme ? savedTheme === "dark" : (cairoHour >= 19 || cairoHour < 6);
       if (isDark) {
         document.body.classList.add("dark");
         if (toggleEl) toggleEl.checked = true;
         if (labelEl) labelEl.textContent = "ليلي";
+      } else {
+        if (toggleEl) toggleEl.checked = false;
+        if (labelEl) labelEl.textContent = "نهار";
       }
       toggleEl?.addEventListener("change", function () {
         const dark = document.body.classList.toggle("dark", toggleEl.checked);
@@ -3420,7 +3471,9 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
           const latest = items[0];
           if (latest) {
             if (lastForumAlertKey && latest.key !== lastForumAlertKey && "Notification" in window && Notification.permission === "granted") {
-              new Notification("تم الرد على مشاركتك", { body: "تفقد رد فريق الدعم في المنتدى." });
+              new Notification(latest.kind === "محاضرة جديدة" ? "محاضرة جديدة نزلت" : "تم الرد على مشاركتك", {
+                body: latest.title || (latest.kind === "محاضرة جديدة" ? "تفقد المحاضرة الجديدة." : "تفقد رد فريق الدعم في المنتدى.")
+              });
             }
             lastForumAlertKey = latest.key;
             localStorage.setItem("jakh_forum_alert_key", lastForumAlertKey);
@@ -4969,6 +5022,7 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
         <input type="text" name="reply" value="${esc(p.reply || "")}" placeholder="اكتب ردك في المنتدى باسم ${esc(actorLabel)}..." style="flex:1; min-width:220px;" />
         <input type="file" class="forum-reply-image-file" accept="image/*" aria-label="إرفاق صورة" />
         <button type="button" class="btn btn-out btn-sm forum-reply-record">🎙️ تسجيل صوت</button>
+        <input type="file" class="forum-reply-audio-file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.webm,.mpeg,.mp4" aria-label="إرفاق ملف صوتي" />
         <button type="submit" class="btn btn-blue btn-sm">رد</button>
       </form>
     </div>
@@ -5013,6 +5067,7 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
             <input type="text" name="reply_text" placeholder="اكتب رد الدعم الفني..." style="flex:1;min-width:220px;" />
             <input type="file" class="forum-reply-image-file" accept="image/*" aria-label="إرفاق صورة" />
             <button type="button" class="btn btn-out btn-sm forum-reply-record">🎙️ تسجيل صوت</button>
+            <input type="file" class="forum-reply-audio-file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.webm,.mpeg,.mp4" aria-label="إرفاق ملف صوتي" />
             <button type="submit" class="btn btn-blue btn-sm">إرسال الرد</button>
           </form>
         </div>
@@ -5497,6 +5552,7 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
         <input type="text" name="reply" value="${esc(p.reply || "")}" placeholder="اكتب ردك في المنتدى..." style="flex:1; min-width:220px;" />
         <input type="file" class="forum-reply-image-file" accept="image/*" aria-label="إرفاق صورة" />
         <button type="button" class="btn btn-out btn-sm forum-reply-record">🎙️ تسجيل صوت</button>
+        <input type="file" class="forum-reply-audio-file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.webm,.mpeg,.mp4" aria-label="إرفاق ملف صوتي" />
         <button type="submit" class="btn btn-blue btn-sm">رد</button>
       </form>
     </div>
@@ -5532,6 +5588,7 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
           <input type="text" name="reply_text" placeholder="اكتب رد الدعم الفني هنا..." style="flex:1; min-width:220px;" />
           <input type="file" class="forum-reply-image-file" accept="image/*" aria-label="إرفاق صورة" />
           <button type="button" class="btn btn-out btn-sm forum-reply-record">🎙️ تسجيل صوت</button>
+          <input type="file" class="forum-reply-audio-file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.webm,.mpeg,.mp4" aria-label="إرفاق ملف صوتي" />
           <button type="submit" class="btn btn-blue btn-sm">إرسال الرد</button>
         </form>
       </div>
@@ -6336,15 +6393,15 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
             const filtered = allItems.filter(item => {
               if (g && String(item.grade) !== g) return false;
               if (!q) return true;
-              const haystack = [
+              const fields = [
                 item.full_name,
                 item.phone,
                 item.center_code,
                 item.student_code,
                 item.id,
                 item.is_center_student ? "MO" : ""
-              ].map(normalizeSearchValue).join("");
-              return haystack.includes(q);
+              ];
+              return fields.some(field => normalizeSearchValue(field).includes(q));
             });
 
             if (!filtered.length) {
@@ -6791,7 +6848,16 @@ async function handleRequest(req, env) {
       });
     }
     const posts = await fsList(safeEnv, "forum_posts");
-    const items = posts
+    const lectureItems = (Array.isArray(student.lecture_notifications) ? student.lecture_notifications : [])
+      .map(item => ({
+        key: String(item.key || ""),
+        kind: "محاضرة جديدة",
+        title: String(item.title || "نزلت محاضرة جديدة"),
+        preview: String(item.preview || ""),
+        href: String(item.href || "/student?section=courses")
+      }))
+      .filter(item => item.key);
+    const forumItems = posts
       .filter(post =>
         String(post.student_phone || "") === String(student.phone || "") &&
         (String(post.reply || "").trim() || post.reply_image_url || post.reply_audio_url)
@@ -6805,6 +6871,7 @@ async function handleRequest(req, env) {
         preview: String(post.reply || (post.reply_image_url ? "أرفق فريق الدعم صورة في الرد." : "أرفق فريق الدعم تسجيلاً صوتياً في الرد.")).slice(0, 75),
         href: `/student?section=forum&forum_branch=${encodeURIComponent(post.branch || BRANCHES[0])}`
       }));
+    const items = [...lectureItems, ...forumItems].slice(0, 20);
     return new Response(JSON.stringify({ items }), {
       headers: { "Content-Type": "application/json" }
     });
@@ -7042,7 +7109,7 @@ async function handleRequest(req, env) {
     if (replyImage && (!/^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(replyImage) || replyImage.length > 650_000)) {
       return redirectRes("/team?section=forum&error=" + encodeURIComponent("صورة الرد غير صالحة أو حجمها كبير."));
     }
-    if (replyAudio && (!/^data:audio\/(?:webm|ogg|mp4|mpeg|wav);base64,[A-Za-z0-9+/=]+$/i.test(replyAudio) || replyAudio.length > 650_000)) {
+    if (replyAudio && (!/^data:audio\/[a-z0-9.+-]+(?:;[a-z0-9=.+_-]+)*;base64,[A-Za-z0-9+/=]+$/i.test(replyAudio) || replyAudio.length > 1_000_000)) {
       return redirectRes("/team?section=forum&error=" + encodeURIComponent("التسجيل الصوتي غير صالح أو حجمه كبير."));
     }
     const post = await fsGet(safeEnv, "forum_posts", postId);
@@ -7093,7 +7160,7 @@ async function handleRequest(req, env) {
     const audioUrl = String(fd.get("audio_url") || "").trim();
     if ((!replyText && !imageUrl && !audioUrl) ||
       (imageUrl && (!/^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(imageUrl) || imageUrl.length > 650_000)) ||
-      (audioUrl && (!/^data:audio\/(?:webm|ogg|mp4|mpeg|wav);base64,[A-Za-z0-9+/=]+$/i.test(audioUrl) || audioUrl.length > 650_000))) {
+      (audioUrl && (!/^data:audio\/[a-z0-9.+-]+(?:;[a-z0-9=.+_-]+)*;base64,[A-Za-z0-9+/=]+$/i.test(audioUrl) || audioUrl.length > 1_000_000))) {
       return redirectRes("/team?section=support&error=" + encodeURIComponent("الرد فارغ أو أن الصورة/التسجيل غير صالح أو حجمه كبير."));
     }
     const thread = sid ? await fsGet(safeEnv, "support_threads", sid) : null;
@@ -7224,21 +7291,22 @@ async function handleRequest(req, env) {
         .filter(p => (p.reply && String(p.reply).trim()) || p.reply_image_url || p.reply_audio_url)
         .slice(0, 8)
         .map(p => ({
-          key: `forum_${p.id}_${String(p.reply).slice(0, 18)}`,
+          key: `forum_${p.id}_${String(p.replied_at || p.reply || p.reply_image_url || p.reply_audio_url).slice(0, 30)}`,
           kind: "رد المنتدى",
           title: `تم الرد على مشاركتك في ${p.branch || "المنتدى"}`,
           preview: String(p.reply || (p.reply_image_url ? "أرفق فريق الدعم صورة في الرد." : "أرفق فريق الدعم تسجيلاً صوتياً في الرد.")).slice(0, 75),
           href: `/student?section=forum&forum_branch=${encodeURIComponent(p.branch || BRANCHES[0])}`
         }));
-      if (studentMetrics.pendingLectures > 0) {
-        academicUnreadItems.unshift({
-          key: `pending_lectures_${studentMetrics.pendingLectures}_${lectures.length}`,
-          kind: "تذكير من الفريق",
-          title: `فاتتك ${studentMetrics.pendingLectures} محاضرة`,
-          preview: `راجع المحاضرات المتبقية وشاهدها للمتابعة`,
-          href: `/student?section=dashboard`
-        });
-      }
+      const lectureNotifications = Array.isArray(student.lecture_notifications)
+        ? student.lecture_notifications.map(item => ({
+            key: String(item.key || `lecture_${item.title || ""}`),
+            kind: "محاضرة جديدة",
+            title: String(item.title || "نزلت محاضرة جديدة"),
+            preview: String(item.preview || ""),
+            href: String(item.href || "/student?section=courses")
+          }))
+        : [];
+      academicUnreadItems.unshift(...lectureNotifications);
 
       const solvedExamIds = new Set(
         submissions
@@ -7795,7 +7863,7 @@ async function handleRequest(req, env) {
     const audioUrl = String(fd.get("audio_url") || "").trim();
     if ((!replyText && !imageUrl && !audioUrl) ||
       (imageUrl && (!/^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(imageUrl) || imageUrl.length > 650_000)) ||
-      (audioUrl && (!/^data:audio\/(?:webm|ogg|mp4|mpeg|wav);base64,[A-Za-z0-9+/=]+$/i.test(audioUrl) || audioUrl.length > 650_000))) {
+      (audioUrl && (!/^data:audio\/[a-z0-9.+-]+(?:;[a-z0-9=.+_-]+)*;base64,[A-Za-z0-9+/=]+$/i.test(audioUrl) || audioUrl.length > 1_000_000))) {
       return redirectRes("/admin?section=support&error=" + encodeURIComponent("الرد فارغ أو أن الصورة/التسجيل غير صالح أو حجمه كبير."));
     }
     const th = sid ? await fsGet(safeEnv, "support_threads", sid) : null;
@@ -7828,7 +7896,7 @@ async function handleRequest(req, env) {
     if (replyImage && (!/^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(replyImage) || replyImage.length > 650_000)) {
       return redirectRes("/admin?section=forum&error=" + encodeURIComponent("صورة الرد غير صالحة أو حجمها كبير."));
     }
-    if (replyAudio && (!/^data:audio\/(?:webm|ogg|mp4|mpeg|wav);base64,[A-Za-z0-9+/=]+$/i.test(replyAudio) || replyAudio.length > 650_000)) {
+    if (replyAudio && (!/^data:audio\/[a-z0-9.+-]+(?:;[a-z0-9=.+_-]+)*;base64,[A-Za-z0-9+/=]+$/i.test(replyAudio) || replyAudio.length > 1_000_000)) {
       return redirectRes("/admin?section=forum&error=" + encodeURIComponent("التسجيل الصوتي غير صالح أو حجمه كبير."));
     }
     const post = await fsGet(safeEnv, "forum_posts", postId);
@@ -7937,6 +8005,25 @@ async function handleRequest(req, env) {
         video_url: videoUrl,
         custom_items: customItems
       });
+      const matchingStudents = (await fsList(safeEnv, "students")).filter(st =>
+        String(st.grade || "") === grade &&
+        (!track || !st.track || String(st.track) === track)
+      );
+      await Promise.all(matchingStudents.map(st => {
+        const notifications = Array.isArray(st.lecture_notifications) ? st.lecture_notifications : [];
+        const notification = {
+          key: `lecture_${id}`,
+          kind: "محاضرة جديدة",
+          title: `نزلت محاضرة جديدة: ${title}`,
+          preview: `الفرع: ${branch} • الصف: ${grade}`,
+          href: `/student?section=branch&branch=${encodeURIComponent(branch)}`
+        };
+        st.lecture_notifications = [
+          notification,
+          ...notifications.filter(item => String(item.key || "") !== notification.key)
+        ].slice(0, 20);
+        return fsSet(safeEnv, "students", String(st.phone || st.id), st);
+      }));
     }
     return redirectRes("/admin?section=lectures&notice=" + encodeURIComponent("تمت إضافة المحاضرة وعناصرها بنجاح."));
   }
