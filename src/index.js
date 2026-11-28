@@ -635,7 +635,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     ? [...BRANCHES]
     : (student && Array.isArray(student.branches) ? student.branches.map(String).filter(Boolean) : []);
   const canUseArabicTutor = studentSubscribedBranches.length > 0;
-  const showArabicAssistant = Boolean(student && !isStaff && canUseArabicTutor && options.showArabicAssistant === true);
+  const showArabicAssistant = Boolean(student && !isStaff && options.showArabicAssistant === true);
 
   const ytHref = safeExternalUrl(settings.youtube_url);
   const ttHref = safeExternalUrl(settings.tiktok_url);
@@ -2636,19 +2636,28 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       <div class="arabic-ai-header">
         <div>
           <strong>مساعد الطلاب الذكي</strong>
-          <div style="font-size:0.74rem;opacity:0.88;">فروع اشتراكك: ${esc(studentSubscribedBranches.join(" • "))}</div>
+          <div style="font-size:0.74rem;opacity:0.88;">${canUseArabicTutor ? `فروع اشتراكك: ${esc(studentSubscribedBranches.join(" • "))}` : "المساعد متاح بعد تفعيل فرع واحد على الأقل"}</div>
         </div>
         <button type="button" class="support-chat-close" id="arabicAiClose" aria-label="إغلاق">×</button>
       </div>
-      <div class="arabic-ai-body" id="arabicAiBody">
-        <div class="arabic-ai-bubble">أهلاً يا ${esc(defaultChatName || "بطل")}، اكتب السؤال أو الجملة، وسأساعدك في التفسير والإعراب وخطوات الحل.</div>
-      </div>
-      <form class="arabic-ai-form" id="arabicAiForm">
-        <input type="text" id="arabicAiInput" placeholder="اكتب مسألة عربية أو جملة للإعراب..." autocomplete="off" style="flex:1;" />
-        <input type="file" id="arabicAiImage" accept="image/*" style="display:none;" />
-        <button type="button" class="btn btn-out btn-sm" id="arabicAiImageBtn" title="إرفاق صورة">📷</button>
-        <button type="submit" class="btn btn-blue btn-sm">إرسال</button>
-      </form>
+      ${canUseArabicTutor ? `
+        <div class="arabic-ai-body" id="arabicAiBody">
+          <div class="arabic-ai-bubble">أهلاً يا ${esc(defaultChatName || "بطل")}، اكتب السؤال أو الجملة، وسأساعدك في التفسير والإعراب وخطوات الحل.</div>
+        </div>
+        <form class="arabic-ai-form" id="arabicAiForm">
+          <input type="text" id="arabicAiInput" placeholder="اكتب مسألة عربية أو جملة للإعراب..." autocomplete="off" style="flex:1;" />
+          <input type="file" id="arabicAiImage" accept="image/*" style="display:none;" />
+          <button type="button" class="btn btn-out btn-sm" id="arabicAiImageBtn" title="إرفاق صورة">📷</button>
+          <button type="submit" class="btn btn-blue btn-sm">إرسال</button>
+        </form>
+      ` : `
+        <div class="arabic-ai-body">
+          <div class="arabic-ai-bubble" style="background:#fff4d6;color:#7a5800;border:1px solid #f0d58a;">
+            المساعد الذكي مغلق حالياً. فعّل فرعاً بكود التفعيل لتتمكن من طرح الأسئلة والإعراب والحل.
+          </div>
+          <a class="btn btn-teal" href="/student?section=codes" style="margin-top:10px;">ادخل كود التفعيل</a>
+        </div>
+      `}
     </div>
   ` : ""}
 
@@ -4612,7 +4621,8 @@ function buildPlayerFromUrl(videoUrl) {
       mainContentHtml = `
         <div class="card">
           <h2 style="font-weight:900; margin-bottom:6px;">منتدى فروع اللغة العربية</h2>
-          <div class="msg-err">لا يمكنك دخول المنتديات قبل تفعيل فرع واحد على الأقل من صفحة الأكواد.</div>
+          <div class="msg-err" style="margin-bottom:12px;">منتدى الفروع مغلق حتى تفعيل فرع واحد على الأقل.</div>
+          <a class="btn btn-teal" href="/student?section=codes">ادخل كود التفعيل وافتح المنتدى</a>
         </div>
       `;
     } else {
@@ -4863,10 +4873,6 @@ function buildPlayerFromUrl(videoUrl) {
     `;
   }
 
-  const branchSubLinks = BRANCHES.map(b => `
-    <a class="sub-link ${section === "branch" && branchParam === b ? "active" : ""}" href="/student?section=branch&branch=${encodeURIComponent(b)}">${esc(b)}</a>
-  `).join("");
-
   return `
   <div class="dash-shell" id="dashShell">
     <div>
@@ -4881,8 +4887,6 @@ function buildPlayerFromUrl(videoUrl) {
       </div>
       <a class="nav-item-link ${section === "dashboard" ? "active" : ""}" href="/student?section=dashboard"><span>🏠</span><span class="nav-label">الرئيسية</span></a>
       <a class="nav-item-link ${section === "courses" ? "active" : ""}" href="/student?section=courses"><span>📚</span><span class="nav-label">الكورسات</span></a>
-      <a class="nav-item-link ${section === "branch" ? "active" : ""}" href="/student?section=branch&branch=${encodeURIComponent(branchParam || BRANCHES[0])}"><span>📖</span><span class="nav-label">فروع اللغة العربية</span></a>
-      <div class="sub-nav">${branchSubLinks}</div>
       <a class="nav-item-link ${section === "forum" ? "active" : ""}" href="/student?section=forum&forum_branch=${encodeURIComponent(forumBranchParam)}"><span>💬</span><span class="nav-label">المنتدى</span></a>
       <a class="nav-item-link ${section === "codes" ? "active" : ""}" href="/student?section=codes"><span>🔑</span><span class="nav-label">تفعيل وطلب كود</span></a>
       <a class="nav-item-link ${(section === "exams" || section === "solve-exam") ? "active" : ""}" href="/student?section=exams"><span>📝</span><span class="nav-label">الواجبات والامتحانات</span></a>
@@ -7455,17 +7459,25 @@ async function handleRequest(req, env) {
     await fsSet(safeEnv, "codes", found.id, found);
 
     const setB = new Set(student.branches || []);
+    let activatedBranch = "";
     if (found.type === "center") {
       BRANCHES.forEach(b => setB.add(b));
       student.is_center_student = true;
       student.center_code = normalizeMoCode(found.code);
     } else if (found.branch) {
       setB.add(found.branch);
+      activatedBranch = found.branch;
     }
     student.branches = Array.from(setB);
     await fsSet(safeEnv, "students", student.phone, student);
 
-    return redirectRes("/student?section=codes&notice=" + encodeURIComponent("تم تفعيل الكود بنجاح!"));
+    if (found.type === "center") {
+      return redirectRes("/student?section=courses&notice=" + encodeURIComponent("تم تفعيل كود السنتر وفتح جميع الفروع والمنتدى والمساعد الذكي."));
+    }
+    if (activatedBranch) {
+      return redirectRes(`/student?section=branch&branch=${encodeURIComponent(activatedBranch)}&notice=${encodeURIComponent("تم تفعيل الفرع وفتح المنتديات والمساعد الذكي.")}`);
+    }
+    return redirectRes("/student?section=courses&notice=" + encodeURIComponent("تم تفعيل الكود بنجاح!"));
   }
 
   if (path === "/student/consume-discount" && req.method === "POST") {
