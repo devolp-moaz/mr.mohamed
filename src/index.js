@@ -109,74 +109,105 @@ function redirectRes(location, extraHeaders = {}) {
   });
 }
 
-async function fsList(env, col) {
-  if (!env || !env.DB) {
-    throw new Error("D1 binding env.DB is missing");
-  }
-  const res = await env.DB
-    .prepare("SELECT id, data FROM kv_store WHERE collection = ?")
-    .bind(String(col))
-    .all();
+function fsBase(env) {
+  const projectId = (env && env.FIREBASE_PROJECT_ID) || "mr-mohmed";
+  return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
+}
 
-  return (res.results || []).map((r) => {
-    let parsed = {};
-    try {
-      parsed = JSON.parse(r.data || "{}");
-    } catch {}
-    return { id: r.id, ...parsed };
-  });
+function fsKeyQuery(env) {
+  const apiKey = (env && env.FIREBASE_API_KEY) || "AIzaSyDmCu9lIUv7LDCw4VTwrhpA1PrIN7pa6Po";
+  return apiKey ? `?key=${encodeURIComponent(apiKey)}` : "";
+}
+
+function toFsVal(v) {
+  if (typeof v === "boolean") return { booleanValue: v };
+  if (typeof v === "number") return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(toFsVal) } };
+  if (v && typeof v === "object") {
+    const fields = {};
+    for (const [k, val] of Object.entries(v)) fields[k] = toFsVal(val);
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(v ?? "") };
+}
+
+function fromFsVal(fv) {
+  if (!fv) return null;
+  if ("stringValue" in fv) return fv.stringValue;
+  if ("integerValue" in fv) return Number(fv.integerValue);
+  if ("doubleValue" in fv) return Number(fv.doubleValue);
+  if ("booleanValue" in fv) return Boolean(fv.booleanValue);
+  if ("arrayValue" in fv) return (fv.arrayValue.values || []).map(fromFsVal);
+  if ("mapValue" in fv) {
+    const o = {};
+    for (const [k, val] of Object.entries(fv.mapValue.fields || {})) o[k] = fromFsVal(val);
+    return o;
+  }
+  return null;
+}
+
+function docToObj(doc) {
+  const id = doc.name.split("/").pop();
+  const o = { id };
+  for (const [k, v] of Object.entries(doc.fields || {})) o[k] = fromFsVal(v);
+  return o;
+}
+
+async function fsList(env, col) {
+  const documents = [];
+  let pageToken = "";
+  do {
+    const params = new URLSearchParams({ pageSize: "1000" });
+    if (pageToken) params.set("pageToken", pageToken);
+    const apiKey = (env && env.FIREBASE_API_KEY) || "AIzaSyDmCu9lIUv7LDCw4VTwrhpA1PrIN7pa6Po";
+    if (apiKey) params.set("key", apiKey);
+    const res = await fetch(`${fsBase(env)}/${col}?${params.toString()}`);
+    if (!res.ok) throw new Error(`تعذر تحميل بيانات ${col} من قاعدة البيانات (${res.status}).`);
+    const data = await res.json();
+    documents.push(...(data.documents || []).map(docToObj));
+    pageToken = String(data.nextPageToken || "");
+  } while (pageToken);
+  return documents;
 }
 
 async function fsGet(env, col, id) {
-  if (!env || !env.DB) {
-    throw new Error("D1 binding env.DB is missing");
-  }
-  const row = await env.DB
-    .prepare("SELECT id, data FROM kv_store WHERE collection = ? AND id = ? LIMIT 1")
-    .bind(String(col), String(id))
-    .first();
-
-  if (!row) return null;
-
-  let parsed = {};
   try {
-    parsed = JSON.parse(row.data || "{}");
-  } catch {}
-  return { id: row.id, ...parsed };
+    const res = await fetch(`${fsBase(env)}/${col}/${encodeURIComponent(id)}${fsKeyQuery(env)}`);
+    if (!res.ok) return null;
+    return docToObj(await res.json());
+  } catch {
+    return null;
+  }
 }
 
 async function fsSet(env, col, id, obj) {
-  if (!env || !env.DB) {
-    throw new Error("D1 binding env.DB is missing");
+  try {
+    const fields = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (k !== "id") fields[k] = toFsVal(v);
+    }
+    const res = await fetch(`${fsBase(env)}/${col}/${encodeURIComponent(id)}${fsKeyQuery(env)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fields })
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
-  const cleanData = {};
-  for (const [k, v] of Object.entries(obj || {})) {
-    if (k !== "id") cleanData[k] = v;
-  }
-
-  await env.DB
-    .prepare(`
-      INSERT INTO kv_store (collection, id, data)
-      VALUES (?, ?, ?)
-      ON CONFLICT(collection, id) DO UPDATE SET data = excluded.data
-    `)
-    .bind(String(col), String(id), JSON.stringify(cleanData))
-    .run();
-
-  return true;
 }
 
 async function fsDelete(env, col, id) {
-  if (!env || !env.DB) {
-    throw new Error("D1 binding env.DB is missing");
+  try {
+    const res = await fetch(`${fsBase(env)}/${col}/${encodeURIComponent(id)}${fsKeyQuery(env)}`, {
+      method: "DELETE"
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
-  await env.DB
-    .prepare("DELETE FROM kv_store WHERE collection = ? AND id = ?")
-    .bind(String(col), String(id))
-    .run();
-
-  return true;
 }
+
 function normalizeWaPhone(raw) {
   const digits = String(raw || "").replace(/\D+/g, "");
   if (!digits) return "201066329782";
