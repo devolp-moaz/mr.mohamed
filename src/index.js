@@ -1548,6 +1548,9 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       place-items: center;
       font-size: 1.15rem;
     }
+    .support-fab-btn > span:not(.support-fab-icon):not(.support-fab-dot) {
+      display: none;
+    }
     .support-fab-dot {
       position: relative;
       min-width: 22px;
@@ -3228,6 +3231,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
 
     (function initSupportAndBellNotifications() {
       const fabBtn = document.getElementById("supportFabBtn");
+      const drawerSupportBtn = document.getElementById("supportDrawerBtn");
       const winEl = document.getElementById("supportChatWindow");
       const closeBtn = document.getElementById("supportCloseBtn");
       const bodyEl = document.getElementById("supportChatBody");
@@ -3554,6 +3558,17 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
         }
         renderChatMessages();
         if (willOpen) syncThread();
+      });
+
+      drawerSupportBtn?.addEventListener("click", function () {
+        if (!winEl) return;
+        winEl.classList.add("open");
+        if ("Notification" in window && Notification.permission === "default") {
+          Notification.requestPermission().catch(function () {});
+        }
+        markAllCurrentAdminMessagesAsRead();
+        renderChatMessages();
+        syncThread();
       });
 
       closeBtn?.addEventListener("click", function () {
@@ -4895,6 +4910,7 @@ function buildPlayerFromUrl(videoUrl) {
       <a class="nav-item-link ${section === "courses" ? "active" : ""}" href="/student?section=courses"><span>📚</span><span class="nav-label">الكورسات</span></a>
       <a class="nav-item-link ${section === "forum" ? "active" : ""}" href="/student?section=forum&forum_branch=${encodeURIComponent(forumBranchParam)}"><span>💬</span><span class="nav-label">المنتدى</span></a>
       <a class="nav-item-link ${section === "codes" ? "active" : ""}" href="/student?section=codes"><span>🔑</span><span class="nav-label">تفعيل وطلب كود</span></a>
+      <button type="button" class="nav-item-link" id="supportDrawerBtn" style="width:100%; border:0; text-align:right; font-family:inherit; background:transparent; color:inherit; cursor:pointer;"><span>🎧</span><span class="nav-label">الدعم الفني</span></button>
       <a class="nav-item-link ${(section === "exams" || section === "solve-exam") ? "active" : ""}" href="/student?section=exams"><span>📝</span><span class="nav-label">الواجبات والامتحانات</span></a>
       <a class="nav-item-link ${section === "results" ? "active" : ""}" href="/student?section=results"><span>📊</span><span class="nav-label">نتائجي</span></a>
       <a class="nav-item-link ${section === "account" ? "active" : ""}" href="/student?section=account"><span>👤</span><span class="nav-label">حسابي</span></a>
@@ -6749,6 +6765,15 @@ async function handleRequest(req, env) {
       });
     }
     const isCenterSubscriber = Boolean(student.is_center_student || student.center_code);
+    if (!isCenterSubscriber) {
+      return new Response(JSON.stringify({
+        ok: false,
+        answer: "المساعد الذكي متاح لطلاب السنتر فقط."
+      }), {
+        status: 403,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
     const subscribedBranches = isCenterSubscriber
       ? [...BRANCHES]
       : (Array.isArray(student.branches) ? student.branches.map(String).filter(Boolean) : []);
