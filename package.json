@@ -1,11 +1,11 @@
 {
-  "name": "jakh-platform",
+  "name": "mr-mohamed-yossif-arabic",
   "main": "src/index.js",
   "compatibility_date": "2026-01-01",
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "jakh-db",
+      "database_name": "manasa_db",
       "database_id": "999ea46d-b169-488b-bde7-fc783c753ca2"
     }
   ]
