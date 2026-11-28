@@ -109,72 +109,43 @@ function redirectRes(location, extraHeaders = {}) {
   });
 }
 
-function fsBase(env) {
-  const projectId = (env && env.FIREBASE_PROJECT_ID) || "mr-mohmed";
-  return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
-}
-
-function fsKeyQuery(env) {
-  const apiKey = (env && env.FIREBASE_API_KEY) || "AIzaSyDmCu9lIUv7LDCw4VTwrhpA1PrIN7pa6Po";
-  return apiKey ? `?key=${encodeURIComponent(apiKey)}` : "";
-}
-
-function toFsVal(v) {
-  if (typeof v === "boolean") return { booleanValue: v };
-  if (typeof v === "number") return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
-  if (Array.isArray(v)) return { arrayValue: { values: v.map(toFsVal) } };
-  if (v && typeof v === "object") {
-    const fields = {};
-    for (const [k, val] of Object.entries(v)) fields[k] = toFsVal(val);
-    return { mapValue: { fields } };
-  }
-  return { stringValue: String(v ?? "") };
-}
-
-function fromFsVal(fv) {
-  if (!fv) return null;
-  if ("stringValue" in fv) return fv.stringValue;
-  if ("integerValue" in fv) return Number(fv.integerValue);
-  if ("doubleValue" in fv) return Number(fv.doubleValue);
-  if ("booleanValue" in fv) return Boolean(fv.booleanValue);
-  if ("arrayValue" in fv) return (fv.arrayValue.values || []).map(fromFsVal);
-  if ("mapValue" in fv) {
-    const o = {};
-    for (const [k, val] of Object.entries(fv.mapValue.fields || {})) o[k] = fromFsVal(val);
-    return o;
-  }
-  return null;
-}
-
-function docToObj(doc) {
-  const id = doc.name.split("/").pop();
-  const o = { id };
-  for (const [k, v] of Object.entries(doc.fields || {})) o[k] = fromFsVal(v);
-  return o;
-}
-
 async function fsList(env, col) {
-  const documents = [];
-  let pageToken = "";
-  do {
-    const params = new URLSearchParams({ pageSize: "1000" });
-    if (pageToken) params.set("pageToken", pageToken);
-    const apiKey = (env && env.FIREBASE_API_KEY) || "AIzaSyDmCu9lIUv7LDCw4VTwrhpA1PrIN7pa6Po";
-    if (apiKey) params.set("key", apiKey);
-    const res = await fetch(`${fsBase(env)}/${col}?${params.toString()}`);
-    if (!res.ok) throw new Error(`تعذر تحميل بيانات ${col} من قاعدة البيانات (${res.status}).`);
-    const data = await res.json();
-    documents.push(...(data.documents || []).map(docToObj));
-    pageToken = String(data.nextPageToken || "");
-  } while (pageToken);
-  return documents;
+  try {
+    const res = await env.DB
+      .prepare("SELECT id, data FROM docs WHERE col = ?")
+      .bind(String(col))
+      .all();
+
+    const rows = Array.isArray(res?.results) ? res.results : [];
+    return rows.map((row) => {
+      let parsed = {};
+      try {
+        parsed = JSON.parse(row.data || "{}");
+      } catch {
+        parsed = {};
+      }
+      return { ...parsed, id: String(row.id) };
+    });
+  } catch {
+    throw new Error(`تعذر تحميل بيانات ${col} من قاعدة البيانات.`);
+  }
 }
 
 async function fsGet(env, col, id) {
   try {
-    const res = await fetch(`${fsBase(env)}/${col}/${encodeURIComponent(id)}${fsKeyQuery(env)}`);
-    if (!res.ok) return null;
-    return docToObj(await res.json());
+    const row = await env.DB
+      .prepare("SELECT id, data FROM docs WHERE col = ? AND id = ?")
+      .bind(String(col), String(id))
+      .first();
+
+    if (!row) return null;
+    let parsed = {};
+    try {
+      parsed = JSON.parse(row.data || "{}");
+    } catch {
+      parsed = {};
+    }
+    return { ...parsed, id: String(row.id) };
   } catch {
     return null;
   }
@@ -182,16 +153,19 @@ async function fsGet(env, col, id) {
 
 async function fsSet(env, col, id, obj) {
   try {
-    const fields = {};
-    for (const [k, v] of Object.entries(obj)) {
-      if (k !== "id") fields[k] = toFsVal(v);
+    const cleanObj = {};
+    for (const [k, v] of Object.entries(obj || {})) {
+      if (k !== "id") cleanObj[k] = v;
     }
-    const res = await fetch(`${fsBase(env)}/${col}/${encodeURIComponent(id)}${fsKeyQuery(env)}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fields })
-    });
-    return res.ok;
+    await env.DB
+      .prepare(
+        `INSERT INTO docs (col, id, data)
+         VALUES (?, ?, ?)
+         ON CONFLICT(col, id) DO UPDATE SET data = excluded.data`
+      )
+      .bind(String(col), String(id), JSON.stringify(cleanObj))
+      .run();
+    return true;
   } catch {
     return false;
   }
@@ -199,10 +173,11 @@ async function fsSet(env, col, id, obj) {
 
 async function fsDelete(env, col, id) {
   try {
-    const res = await fetch(`${fsBase(env)}/${col}/${encodeURIComponent(id)}${fsKeyQuery(env)}`, {
-      method: "DELETE"
-    });
-    return res.ok;
+    await env.DB
+      .prepare("DELETE FROM docs WHERE col = ? AND id = ?")
+      .bind(String(col), String(id))
+      .run();
+    return true;
   } catch {
     return false;
   }
