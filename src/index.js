@@ -635,7 +635,13 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     ? [...BRANCHES]
     : (student && Array.isArray(student.branches) ? student.branches.map(String).filter(Boolean) : []);
   const canUseArabicTutor = studentSubscribedBranches.length > 0;
-  const showArabicAssistant = Boolean(student && !isStaff && options.showArabicAssistant === true);
+  const showArabicAssistant = Boolean(
+    student &&
+    !isStaff &&
+    isCenterSubscriber &&
+    canUseArabicTutor &&
+    options.showArabicAssistant === true
+  );
 
   const ytHref = safeExternalUrl(settings.youtube_url);
   const ttHref = safeExternalUrl(settings.tiktok_url);
