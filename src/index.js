@@ -635,7 +635,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     ? [...BRANCHES]
     : (student && Array.isArray(student.branches) ? student.branches.map(String).filter(Boolean) : []);
   const canUseArabicTutor = studentSubscribedBranches.length > 0;
-  const showArabicAssistant = Boolean(student && !isStaff && canUseArabicTutor && options.showArabicAssistant === true);
+  const showArabicAssistant = Boolean(student && !isStaff && options.showArabicAssistant === true);
 
   const ytHref = safeExternalUrl(settings.youtube_url);
   const ttHref = safeExternalUrl(settings.tiktok_url);
@@ -1573,6 +1573,72 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       justify-content: center;
     }
     .support-fab-dot.hidden-badge { display: none; }
+    .team-workspace {
+      max-width: 1080px !important;
+      margin: 24px auto !important;
+      padding: clamp(18px, 3vw, 32px) !important;
+      border: 1px solid var(--bdr);
+      border-radius: 28px;
+      background:
+        radial-gradient(circle at 95% 0%, rgba(101, 191, 177, 0.13), transparent 18rem),
+        linear-gradient(145deg, var(--surface), var(--surface-soft));
+      box-shadow: var(--shadow-lg);
+    }
+    .team-hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+      padding: clamp(18px, 3vw, 28px);
+      margin: -4px -4px 20px;
+      border: 1px solid var(--bdr);
+      border-radius: 22px;
+      background: linear-gradient(125deg, rgba(8, 125, 120, 0.12), rgba(101, 191, 177, 0.05));
+    }
+    .team-hero h2 { font-size: clamp(1.35rem, 3vw, 1.8rem); }
+    .team-tabs {
+      display: flex;
+      gap: 9px;
+      flex-wrap: wrap;
+      padding: 0 0 16px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--bdr);
+    }
+    .team-tabs .btn {
+      min-height: 42px;
+      border-radius: 13px;
+      padding-inline: 16px;
+    }
+    .team-quick-card {
+      padding: 18px;
+      margin-bottom: 20px;
+      border: 1px solid var(--bdr);
+      border-radius: 20px;
+      background: var(--surface);
+    }
+    .team-last-reply {
+      padding: 12px 14px;
+      margin: 10px 0;
+      border-inline-start: 4px solid var(--accent);
+      border-radius: 12px;
+      background: var(--surface-soft);
+    }
+    .team-workspace > .row,
+    .team-workspace > .card {
+      border-radius: 18px;
+      border-color: var(--bdr);
+    }
+    .team-section-content > h3 {
+      padding-bottom: 10px;
+      margin-top: 20px;
+      border-bottom: 1px solid var(--bdr);
+    }
+    @media (max-width: 640px) {
+      .team-workspace { margin: 12px auto !important; border-radius: 20px; }
+      .team-hero { margin-inline: 0; }
+      .team-tabs .btn { flex: 1 1 calc(50% - 9px); }
+    }
 
     .support-chat-window {
       display: none;
@@ -2655,15 +2721,22 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
         </div>
         <button type="button" class="support-chat-close" id="arabicAiClose" aria-label="إغلاق">×</button>
       </div>
-      <div class="arabic-ai-body" id="arabicAiBody">
-        <div class="arabic-ai-bubble">أهلاً يا ${esc(defaultChatName || "بطل")}، اكتب السؤال أو الجملة، وسأساعدك في التفسير والإعراب وخطوات الحل.</div>
-      </div>
-      <form class="arabic-ai-form" id="arabicAiForm">
-        <input type="text" id="arabicAiInput" placeholder="اكتب مسألة عربية أو جملة للإعراب..." autocomplete="off" style="flex:1;" />
-        <input type="file" id="arabicAiImage" accept="image/*" style="display:none;" />
-        <button type="button" class="btn btn-out btn-sm" id="arabicAiImageBtn" title="إرفاق صورة">📷</button>
-        <button type="submit" class="btn btn-blue btn-sm">إرسال</button>
-      </form>
+      ${canUseArabicTutor ? `
+        <div class="arabic-ai-body" id="arabicAiBody">
+          <div class="arabic-ai-bubble">أهلاً يا ${esc(defaultChatName || "بطل")}، اكتب السؤال أو الجملة، وسأساعدك في التفسير والإعراب وخطوات الحل.</div>
+        </div>
+        <form class="arabic-ai-form" id="arabicAiForm">
+          <input type="text" id="arabicAiInput" placeholder="اكتب مسألة عربية أو جملة للإعراب..." autocomplete="off" style="flex:1;" />
+          <input type="file" id="arabicAiImage" accept="image/*" style="display:none;" />
+          <button type="button" class="btn btn-out btn-sm" id="arabicAiImageBtn" title="إرفاق صورة">📷</button>
+          <button type="submit" class="btn btn-blue btn-sm">إرسال</button>
+        </form>
+      ` : `
+        <div class="arabic-ai-body">
+          <div class="arabic-ai-bubble">المساعد الذكي مغلق حتى تفعيل فرع واحد على الأقل. أدخل كود التفعيل لفتحه.</div>
+          <a class="btn btn-teal" href="/student?section=codes" style="margin-top:10px;">تفعيل فرع</a>
+        </div>
+      `}
     </div>
   ` : ""}
 
@@ -2678,16 +2751,16 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       </div>
 
       <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-        ${!isStaff ? `
+        ${(student || isStaff) ? `
           <div class="notif-bell-wrap">
-            <button type="button" class="blue-bell-btn ${academicUnreadCount > 0 ? "has-alert" : ""}" id="yellowNotifBellBtn" title="إشعارات الردود">
+            <button type="button" class="blue-bell-btn ${academicUnreadCount > 0 ? "has-alert" : ""}" id="yellowNotifBellBtn" title="الإشعارات" aria-label="الإشعارات">
               <span>🔔</span>
               <span class="bell-badge-num ${academicUnreadCount > 0 ? "" : "hidden-badge"}" id="yellowBellBadge">${academicUnreadCount}</span>
             </button>
             <div class="notif-popover" id="yellowNotifPopover">
               <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--bdr); padding-bottom:8px;">
-                <strong style="font-size:0.92rem;">إشعارات الردود</strong>
-                <span class="pill pill-warn">الدعم الفني والمنتدى</span>
+                <strong style="font-size:0.92rem;">الإشعارات</strong>
+                <span class="pill pill-warn">${isStaff ? "رسائل الطلاب" : "الدعم الفني والمنتدى"}</span>
               </div>
               <div id="yellowNotifList"></div>
             </div>
@@ -3283,8 +3356,14 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       const bellBadge = document.getElementById("yellowBellBadge");
       const bellPopover = document.getElementById("yellowNotifPopover");
       const bellList = document.getElementById("yellowNotifList");
+      const isStaffPage = ${isStaff ? "true" : "false"};
 
       let sessionId = localStorage.getItem("jakh_sup_sid") || "";
+      const requestedSupportSession = new URLSearchParams(location.search).get("support_session_id");
+      if (requestedSupportSession) {
+        sessionId = requestedSupportSession;
+        localStorage.setItem("jakh_sup_sid", sessionId);
+      }
       if (!sessionId) {
         sessionId = "sup_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
         localStorage.setItem("jakh_sup_sid", sessionId);
@@ -3482,8 +3561,39 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
           refreshAllBells();
         } catch {}
       }
-      pollForumReplies();
-      setInterval(pollForumReplies, 8000);
+      if (isStaffPage) {
+        async function pollStaffBell() {
+          try {
+            const response = await fetch("/api/staff/alerts");
+            if (!response.ok) return;
+            const data = await response.json();
+            const staffItems = serverAcademicItems.filter(item => !String(item.key || "").startsWith("staff_"));
+            if (data.pending && data.latest_key) {
+              const isForum = String(data.title || "").includes("المنتدى");
+              staffItems.unshift({
+                key: "staff_" + data.latest_key,
+                kind: isForum ? "المنتدى" : "الدعم الفني",
+                title: String(data.title || "رسالة جديدة"),
+                preview: String(data.body || ""),
+                href: (location.pathname.startsWith("/team") ? "/team" : "/admin") +
+                  "?section=" + (isForum ? "forum" : "support")
+              });
+            }
+            serverAcademicItems.splice(0, serverAcademicItems.length, ...staffItems);
+            refreshAllBells();
+          } catch {}
+        }
+        pollStaffBell();
+        setInterval(pollStaffBell, 6000);
+      } else {
+        pollForumReplies();
+        setInterval(pollForumReplies, 8000);
+      }
+
+      if (new URLSearchParams(location.search).get("open_support") === "1" && winEl) {
+        winEl.classList.add("open");
+        syncThread();
+      }
 
       document.addEventListener("click", function (e) {
         if (bellPopover && !bellPopover.contains(e.target) && !bellBtn?.contains(e.target)) {
@@ -3517,7 +3627,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
                 '<div style="font-size:0.74rem; opacity:0.82; margin-bottom:2px;">' + escLocal(senderLbl) + '</div>' +
                 (m.text ? '<div>' + escLocal(m.text) + '</div>' : '') +
                 (m.image_url ? '<img class="chat-msg-img" src="' + escLocal(m.image_url) + '" alt="مرفق الدعم" />' : '') +
-                (m.audio_url ? '<audio controls preload="none" src="' + escLocal(m.audio_url) + '" style="display:block;width:min(100%,520px);margin-top:8px;"></audio>' : '') +
+                (m.audio_url ? '<audio class="student-listen-only" controls controlsList="nodownload noplaybackrate" disablePictureInPicture preload="none" src="' + escLocal(m.audio_url) + '" oncontextmenu="return false" style="display:block;width:min(100%,520px);margin-top:8px;"></audio>' : '') +
               '</div>'
             );
           } else {
@@ -3525,7 +3635,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
               '<div class="chat-bubble-user">' +
                 (m.text ? '<div>' + escLocal(m.text) + '</div>' : '') +
                 (m.image_url ? '<img class="chat-msg-img" src="' + escLocal(m.image_url) + '" alt="صورة مرفقة" />' : '') +
-                (m.audio_url ? '<audio controls preload="none" src="' + escLocal(m.audio_url) + '" style="display:block;width:min(100%,520px);margin-top:8px;"></audio>' : '') +
+                (m.audio_url ? '<audio class="student-listen-only" controls controlsList="nodownload noplaybackrate" disablePictureInPicture preload="none" src="' + escLocal(m.audio_url) + '" oncontextmenu="return false" style="display:block;width:min(100%,520px);margin-top:8px;"></audio>' : '') +
               '</div>'
             );
           }
@@ -4574,7 +4684,7 @@ function buildPlayerFromUrl(videoUrl) {
             <div style="font-weight:900; margin-bottom:8px;">${esc(p.replied_by || "مساعد الطلاب")}</div>
             ${p.reply ? `<div style="white-space:pre-wrap;">${esc(p.reply)}</div>` : ""}
             ${p.reply_image_url ? `<img class="ticket-img-thumb" src="${esc(p.reply_image_url)}" alt="صورة رد المساعد" />` : ""}
-            ${p.reply_audio_url ? `<audio controls preload="none" src="${esc(p.reply_audio_url)}" style="display:block; width:min(100%,520px); margin-top:8px;"></audio>` : ""}
+            ${p.reply_audio_url ? `<audio class="student-listen-only" controls controlsList="nodownload noplaybackrate" disablePictureInPicture preload="none" src="${esc(p.reply_audio_url)}" oncontextmenu="return false" style="display:block; width:min(100%,520px); margin-top:8px;"></audio>` : ""}
           </div>`
         : `<div class="muted" style="font-size:0.8rem; margin-top:8px;">بانتظار رد تيم الأدمن...</div>`
       }
@@ -4977,6 +5087,13 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
   );
   const allLectures = sortLectures(lectures || []);
   const centerStudents = (students || []).filter(s => Boolean(s.is_center_student || s.center_code));
+  const unansweredForumCount = sortedPosts.filter(post =>
+    !String(post.reply || "").trim() && !post.reply_image_url && !post.reply_audio_url
+  ).length;
+  const unansweredSupportCount = (supportThreads || []).filter(thread => {
+    const messages = Array.isArray(thread.messages) ? thread.messages : [];
+    return messages.length && messages[messages.length - 1].sender === "user";
+  }).length;
 
   const lecturesPayload = allLectures.map(l => ({
     id: String(l.id || ""),
@@ -5015,6 +5132,14 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
       </div>
       <p style="margin:8px 0; font-size:0.92rem; font-weight:700;">${esc(p.message || "")}</p>
       ${p.image_url ? `<img class="ticket-img-thumb" src="${esc(p.image_url)}" alt="صورة المنتدى" onerror="this.style.display='none';" />` : ""}
+      ${p.reply || p.reply_image_url || p.reply_audio_url ? `
+        <div class="team-last-reply">
+          <strong>آخر رد تم إرساله للطالب • ${esc(p.replied_by || "فريق الدعم")}</strong>
+          ${p.reply ? `<div style="white-space:pre-wrap;margin-top:5px;">${esc(p.reply)}</div>` : ""}
+          ${p.reply_image_url ? `<img class="ticket-img-thumb" src="${esc(p.reply_image_url)}" alt="الصورة المرسلة في الرد" />` : ""}
+          ${p.reply_audio_url ? `<audio controls controlsList="nodownload" preload="none" src="${esc(p.reply_audio_url)}" style="display:block;width:min(100%,520px);margin-top:8px;"></audio>` : ""}
+        </div>
+      ` : ""}
       <form method="post" action="/team/reply-forum" class="forum-reply-form" style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
         <input type="hidden" name="post_id" value="${esc(p.id)}" />
         <input type="hidden" name="reply_image_url" />
@@ -5303,10 +5428,10 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
   `;
 
   return `
-  <div class="card" style="max-width:1040px; margin:24px auto;">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+  <div class="card team-workspace">
+    <div class="team-hero">
       <div>
-        <span class="pill pill-ok">بوابة تيم الأدمن</span>
+        <span class="pill pill-ok">مساحة عمل تيم الأدمن</span>
         <h2 style="font-weight:900; margin-top:6px;">أهلاً بك يا ${esc(teamSession.team_name)}</h2>
         <div class="muted" style="font-size:0.84rem;">رقم الهاتف: <strong>${esc(teamSession.team_phone)}</strong></div>
       </div>
@@ -5316,14 +5441,20 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
       </div>
     </div>
 
-    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; border-bottom:1px solid var(--bdr); padding-bottom:12px;">
+    <div class="kpi-grid" style="margin-bottom:20px;">
+      <div class="kpi-card"><div><div class="kpi-num">${unansweredForumCount}</div><div class="kpi-lbl">رسائل المنتدى بلا رد</div></div><div class="kpi-icon-box">💬</div></div>
+      <div class="kpi-card teal-kpi"><div><div class="kpi-num">${unansweredSupportCount}</div><div class="kpi-lbl">محادثات دعم تنتظر الرد</div></div><div class="kpi-icon-box">🎧</div></div>
+      <div class="kpi-card gold-kpi"><div><div class="kpi-num">${allLectures.length}</div><div class="kpi-lbl">المحاضرات</div></div><div class="kpi-icon-box">🎥</div></div>
+    </div>
+
+    <div class="team-tabs">
       <a class="btn ${activeTab === "forum" ? "btn-blue" : "btn-out"} btn-sm" href="/team?section=forum">المنتدى</a>
       <a class="btn ${activeTab === "support" ? "btn-blue" : "btn-out"} btn-sm" href="/team?section=support">الدعم الفني</a>
       <a class="btn ${activeTab === "absence" ? "btn-blue" : "btn-out"} btn-sm" href="/team?section=absence">الغياب</a>
       ${teamSession.can_edit_students ? `<a class="btn ${activeTab === "student_edit" ? "btn-blue" : "btn-out"} btn-sm" href="/team?section=student_edit">تعديل بيانات الطلاب</a>` : ""}
     </div>
 
-    <div class="card" style="margin:0 0 16px;">
+    <div class="team-quick-card">
       <h3 style="font-weight:900; margin-bottom:6px;">توليد أكواد السنتر</h3>
       <p class="muted" style="font-size:0.85rem; margin-bottom:10px;">يمكن للتيم توليد أكواد سنتر فقط بصيغة MO متبوعة بأرقام.</p>
       <form method="post" action="/team/generate-center-codes" class="grid3" style="align-items:end;">
@@ -5335,10 +5466,12 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
     ${error ? `<div class="msg-err">${esc(error)}</div>` : ""}
     ${notice ? `<div class="msg-ok">${esc(notice)}</div>` : ""}
 
+    <div class="team-section-content">
     ${activeTab === "absence" ? absenceTabHtml : activeTab === "support" ? supportTabHtml : activeTab === "student_edit" ? studentEditHtml : `
       <h3 style="font-weight:900; margin-bottom:10px;">رسائل الطلاب في المنتدى</h3>
       ${postsHtml}
     `}
+    </div>
   </div>
 
   <script>
@@ -5545,6 +5678,14 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
       </div>
       <p style="margin:8px 0; font-size:0.9rem;">${esc(p.message || "")}</p>
       ${p.image_url ? `<img class="ticket-img-thumb" src="${esc(p.image_url)}" alt="صورة المنتدى" onerror="this.style.display='none';" />` : ""}
+      ${p.reply || p.reply_image_url || p.reply_audio_url ? `
+        <div class="team-last-reply">
+          <strong>آخر رد تم إرساله للطالب • ${esc(p.replied_by || "الأدمن")}</strong>
+          ${p.reply ? `<div style="white-space:pre-wrap;margin-top:5px;">${esc(p.reply)}</div>` : ""}
+          ${p.reply_image_url ? `<img class="ticket-img-thumb" src="${esc(p.reply_image_url)}" alt="الصورة المرسلة في الرد" />` : ""}
+          ${p.reply_audio_url ? `<audio controls controlsList="nodownload" preload="none" src="${esc(p.reply_audio_url)}" style="display:block;width:min(100%,520px);margin-top:8px;"></audio>` : ""}
+        </div>
+      ` : ""}
       <form method="post" action="/admin/reply-forum" class="forum-reply-form" style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
         <input type="hidden" name="post_id" value="${esc(p.id)}" />
         <input type="hidden" name="reply_image_url" />
@@ -6303,7 +6444,7 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
               .replace(/[۰-۹]/g, function (digit) { return String(digit.charCodeAt(0) - 1776); })
               .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
               .toLowerCase()
-              .replace(/[^\p{L}\p{N}@]/gu, "");
+              .replace(/[^a-z0-9\u0600-\u06FF@]/g, "");
           }
 
           function openStudentByIndex(studentIdx) {
@@ -6854,7 +6995,8 @@ async function handleRequest(req, env) {
         kind: "محاضرة جديدة",
         title: String(item.title || "نزلت محاضرة جديدة"),
         preview: String(item.preview || ""),
-        href: String(item.href || "/student?section=courses")
+        href: String(item.href || "/student?section=courses"),
+        at: String(item.created_at || "")
       }))
       .filter(item => item.key);
     const forumItems = posts
@@ -6869,9 +7011,31 @@ async function handleRequest(req, env) {
         kind: "رد المنتدى",
         title: `تم الرد على مشاركتك في ${post.branch || "المنتدى"}`,
         preview: String(post.reply || (post.reply_image_url ? "أرفق فريق الدعم صورة في الرد." : "أرفق فريق الدعم تسجيلاً صوتياً في الرد.")).slice(0, 75),
-        href: `/student?section=forum&forum_branch=${encodeURIComponent(post.branch || BRANCHES[0])}`
+        href: `/student?section=forum&forum_branch=${encodeURIComponent(post.branch || BRANCHES[0])}`,
+        at: String(post.replied_at || post.created_at || "")
       }));
-    const items = [...lectureItems, ...forumItems].slice(0, 20);
+    const supportThreads = await fsList(safeEnv, "support_threads");
+    const supportItems = supportThreads
+      .filter(thread => normalizePhone(thread.student_phone) === normalizePhone(student.phone))
+      .map(thread => {
+        const messages = Array.isArray(thread.messages) ? thread.messages : [];
+        const latestReply = messages.slice().reverse().find(message => message.sender === "admin");
+        return latestReply ? { thread, message: latestReply } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => String(b.message.at || "").localeCompare(String(a.message.at || "")))
+      .slice(0, 8)
+      .map(({ thread, message }) => ({
+        key: `support_${thread.id}_${message.id || message.at || ""}`,
+        kind: "الدعم الفني",
+        title: `رد جديد من الدعم الفني`,
+        preview: String(message.text || (message.image_url ? "أرفق فريق الدعم صورة." : "أرفق فريق الدعم تسجيلاً صوتياً.")).slice(0, 75),
+        href: `/student?section=dashboard&open_support=1&support_session_id=${encodeURIComponent(thread.id)}`,
+        at: String(message.at || "")
+      }));
+    const items = [...lectureItems, ...forumItems, ...supportItems]
+      .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")))
+      .slice(0, 20);
     return new Response(JSON.stringify({ items }), {
       headers: { "Content-Type": "application/json" }
     });
@@ -8016,7 +8180,8 @@ async function handleRequest(req, env) {
           kind: "محاضرة جديدة",
           title: `نزلت محاضرة جديدة: ${title}`,
           preview: `الفرع: ${branch} • الصف: ${grade}`,
-          href: `/student?section=branch&branch=${encodeURIComponent(branch)}`
+          href: `/student?section=branch&branch=${encodeURIComponent(branch)}`,
+          created_at: new Date().toISOString()
         };
         st.lecture_notifications = [
           notification,
