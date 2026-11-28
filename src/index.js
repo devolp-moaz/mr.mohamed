@@ -635,13 +635,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     ? [...BRANCHES]
     : (student && Array.isArray(student.branches) ? student.branches.map(String).filter(Boolean) : []);
   const canUseArabicTutor = studentSubscribedBranches.length > 0;
-  const showArabicAssistant = Boolean(
-    student &&
-    !isStaff &&
-    isCenterSubscriber &&
-    canUseArabicTutor &&
-    options.showArabicAssistant === true
-  );
+  const showArabicAssistant = Boolean(student && !isStaff && canUseArabicTutor && options.showArabicAssistant === true);
 
   const ytHref = safeExternalUrl(settings.youtube_url);
   const ttHref = safeExternalUrl(settings.tiktok_url);
@@ -1547,9 +1541,6 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       display: grid;
       place-items: center;
       font-size: 1.15rem;
-    }
-    .support-fab-btn > span:not(.support-fab-icon):not(.support-fab-dot) {
-      display: none;
     }
     .support-fab-dot {
       position: relative;
@@ -2645,28 +2636,19 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       <div class="arabic-ai-header">
         <div>
           <strong>مساعد الطلاب الذكي</strong>
-          <div style="font-size:0.74rem;opacity:0.88;">${canUseArabicTutor ? `فروع اشتراكك: ${esc(studentSubscribedBranches.join(" • "))}` : "المساعد متاح بعد تفعيل فرع واحد على الأقل"}</div>
+          <div style="font-size:0.74rem;opacity:0.88;">فروع اشتراكك: ${esc(studentSubscribedBranches.join(" • "))}</div>
         </div>
         <button type="button" class="support-chat-close" id="arabicAiClose" aria-label="إغلاق">×</button>
       </div>
-      ${canUseArabicTutor ? `
-        <div class="arabic-ai-body" id="arabicAiBody">
-          <div class="arabic-ai-bubble">أهلاً يا ${esc(defaultChatName || "بطل")}، اكتب السؤال أو الجملة، وسأساعدك في التفسير والإعراب وخطوات الحل.</div>
-        </div>
-        <form class="arabic-ai-form" id="arabicAiForm">
-          <input type="text" id="arabicAiInput" placeholder="اكتب مسألة عربية أو جملة للإعراب..." autocomplete="off" style="flex:1;" />
-          <input type="file" id="arabicAiImage" accept="image/*" style="display:none;" />
-          <button type="button" class="btn btn-out btn-sm" id="arabicAiImageBtn" title="إرفاق صورة">📷</button>
-          <button type="submit" class="btn btn-blue btn-sm">إرسال</button>
-        </form>
-      ` : `
-        <div class="arabic-ai-body">
-          <div class="arabic-ai-bubble" style="background:#fff4d6;color:#7a5800;border:1px solid #f0d58a;">
-            المساعد الذكي مغلق حالياً. فعّل فرعاً بكود التفعيل لتتمكن من طرح الأسئلة والإعراب والحل.
-          </div>
-          <a class="btn btn-teal" href="/student?section=codes" style="margin-top:10px;">ادخل كود التفعيل</a>
-        </div>
-      `}
+      <div class="arabic-ai-body" id="arabicAiBody">
+        <div class="arabic-ai-bubble">أهلاً يا ${esc(defaultChatName || "بطل")}، اكتب السؤال أو الجملة، وسأساعدك في التفسير والإعراب وخطوات الحل.</div>
+      </div>
+      <form class="arabic-ai-form" id="arabicAiForm">
+        <input type="text" id="arabicAiInput" placeholder="اكتب مسألة عربية أو جملة للإعراب..." autocomplete="off" style="flex:1;" />
+        <input type="file" id="arabicAiImage" accept="image/*" style="display:none;" />
+        <button type="button" class="btn btn-out btn-sm" id="arabicAiImageBtn" title="إرفاق صورة">📷</button>
+        <button type="submit" class="btn btn-blue btn-sm">إرسال</button>
+      </form>
     </div>
   ` : ""}
 
@@ -3231,7 +3213,6 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
 
     (function initSupportAndBellNotifications() {
       const fabBtn = document.getElementById("supportFabBtn");
-      const drawerSupportBtn = document.getElementById("supportDrawerBtn");
       const winEl = document.getElementById("supportChatWindow");
       const closeBtn = document.getElementById("supportCloseBtn");
       const bodyEl = document.getElementById("supportChatBody");
@@ -3558,17 +3539,6 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
         }
         renderChatMessages();
         if (willOpen) syncThread();
-      });
-
-      drawerSupportBtn?.addEventListener("click", function () {
-        if (!winEl) return;
-        winEl.classList.add("open");
-        if ("Notification" in window && Notification.permission === "default") {
-          Notification.requestPermission().catch(function () {});
-        }
-        markAllCurrentAdminMessagesAsRead();
-        renderChatMessages();
-        syncThread();
       });
 
       closeBtn?.addEventListener("click", function () {
@@ -4910,7 +4880,6 @@ function buildPlayerFromUrl(videoUrl) {
       <a class="nav-item-link ${section === "courses" ? "active" : ""}" href="/student?section=courses"><span>📚</span><span class="nav-label">الكورسات</span></a>
       <a class="nav-item-link ${section === "forum" ? "active" : ""}" href="/student?section=forum&forum_branch=${encodeURIComponent(forumBranchParam)}"><span>💬</span><span class="nav-label">المنتدى</span></a>
       <a class="nav-item-link ${section === "codes" ? "active" : ""}" href="/student?section=codes"><span>🔑</span><span class="nav-label">تفعيل وطلب كود</span></a>
-      <button type="button" class="nav-item-link" id="supportDrawerBtn" style="width:100%; border:0; text-align:right; font-family:inherit; background:transparent; color:inherit; cursor:pointer;"><span>🎧</span><span class="nav-label">الدعم الفني</span></button>
       <a class="nav-item-link ${(section === "exams" || section === "solve-exam") ? "active" : ""}" href="/student?section=exams"><span>📝</span><span class="nav-label">الواجبات والامتحانات</span></a>
       <a class="nav-item-link ${section === "results" ? "active" : ""}" href="/student?section=results"><span>📊</span><span class="nav-label">نتائجي</span></a>
       <a class="nav-item-link ${section === "account" ? "active" : ""}" href="/student?section=account"><span>👤</span><span class="nav-label">حسابي</span></a>
@@ -6765,15 +6734,6 @@ async function handleRequest(req, env) {
       });
     }
     const isCenterSubscriber = Boolean(student.is_center_student || student.center_code);
-    if (!isCenterSubscriber) {
-      return new Response(JSON.stringify({
-        ok: false,
-        answer: "المساعد الذكي متاح لطلاب السنتر فقط."
-      }), {
-        status: 403,
-        headers: { "Content-Type": "application/json" }
-      });
-    }
     const subscribedBranches = isCenterSubscriber
       ? [...BRANCHES]
       : (Array.isArray(student.branches) ? student.branches.map(String).filter(Boolean) : []);
