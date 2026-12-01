@@ -45,9 +45,9 @@ const PASSWORD_HASH_ITERATIONS = 100000;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const IMAGE_UPLOAD_WINDOW_MS = 20 * 60 * 60 * 1000;
 const FORUM_POST_WINDOW_MS = 20 * 60 * 60 * 1000;
-const TUTOR_QUOTA_WINDOW_MS = 48 * 60 * 60 * 1000;
-const TUTOR_QUESTION_LIMIT = 4;
+const TUTOR_QUOTA_WINDOW_MS = 20 * 60 * 60 * 1000;
 const TUTOR_IMAGE_LIMIT = 3;
+const MAX_TUTOR_QUESTION_WORDS = 200;
 const FORUM_POST_LIMIT = 20;
 const FORUM_IMAGE_LIMIT = 3;
 const STUDENT_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
@@ -411,50 +411,6 @@ async function consumeQuota(env, key, windowMs) {
   };
 }
 
-async function consumeTutorQuota(env, key, hasImage) {
-  const now = Date.now();
-  const imageCount = hasImage ? 1 : 0;
-  const row = await env.DB.prepare(
-    `INSERT INTO docs (col, id, data)
-     VALUES ('usage_quotas', ?, json_object('window_start', ?, 'questions', 1, 'images', ?, 'allowed', 1))
-     ON CONFLICT(col, id) DO UPDATE SET data =
-       CASE
-         WHEN CAST(json_extract(docs.data, '$.window_start') AS INTEGER) + ? <= ?
-         THEN excluded.data
-         WHEN CAST(json_extract(docs.data, '$.questions') AS INTEGER) >= ?
-           OR (? = 1 AND CAST(json_extract(docs.data, '$.images') AS INTEGER) >= ?)
-         THEN json_set(docs.data, '$.allowed', 0)
-         ELSE json_set(
-           docs.data,
-           '$.questions', CAST(json_extract(docs.data, '$.questions') AS INTEGER) + 1,
-           '$.images', CAST(json_extract(docs.data, '$.images') AS INTEGER) + ?,
-           '$.allowed', 1
-         )
-       END
-     RETURNING
-       json_extract(data, '$.questions') AS questions,
-       json_extract(data, '$.images') AS images,
-       json_extract(data, '$.window_start') AS window_start,
-       json_extract(data, '$.allowed') AS allowed`
-  ).bind(
-    String(key),
-    now,
-    imageCount,
-    TUTOR_QUOTA_WINDOW_MS,
-    now,
-    TUTOR_QUESTION_LIMIT,
-    imageCount,
-    TUTOR_IMAGE_LIMIT,
-    imageCount
-  ).first();
-  return {
-    questions: Number(row?.questions || 0),
-    images: Number(row?.images || 0),
-    windowStart: Number(row?.window_start || now),
-    allowed: Boolean(Number(row?.allowed || 0))
-  };
-}
-
 async function consumeForumQuota(env, key, hasImage) {
   const now = Date.now();
   const imageCount = hasImage ? 1 : 0;
@@ -725,20 +681,14 @@ function buildLocalArabicTutorAnswer(question, subscribedBranches = []) {
 }
 
 async function callArabicTutor(env, question, student, imageData = "") {
-  const isCenter = Boolean(student?.is_center_student || student?.center_code);
-  const subscribedBranches = isCenter
-    ? [...BRANCHES]
-    : (Array.isArray(student?.branches) ? student.branches.map(String).filter(Boolean) : []);
-  const branchContext = subscribedBranches.join("، ");
   const prompt =
     "اسمك مساعد الطلاب الذكي، وأنت المساعد التعليمي الرسمي لطلاب منصة الأستاذ محمد يوسف فقط. " +
-    "أنت معلم عربي أزهري خبير في النحو والصرف والبلاغة والأدب والنصوص والمطالعة والإنشاء للثانوية الأزهرية. " +
-    "افهم العربية المصرية والعربية الفصحى. الحل أولاً: وضح المطلوب، حله خطوة بخطوة، اذكر القاعدة والدليل، ثم الخلاصة. " +
+    "أنت معلم ومعجم لغوي عربي دقيق، وتجيب عن أسئلة اللغة العربية كافة: النحو والإعراب والصرف والاشتقاق وأصول الكلمات ومعاني المفردات والمرادفات والأضداد والتشكيل والإملاء وعلامات الترقيم والبلاغة والعروض والأدب والنصوص والقراءة والكتابة والتعبير. " +
+    "افهم العربية المصرية العامية والفصحى وأخطاء الكتابة الشائعة، واستنتج مقصود الطالب من السياق. ابدأ بإجابة مباشرة، ثم اشرح الخطوات والقاعدة والشاهد، واستخدم أمثلة عربية واضحة. " +
+    "عند السؤال عن كلمة، اذكر معناها في السياق وجذرها واشتقاقها أو جمعها عند الحاجة. إذا احتملت الكلمة أكثر من معنى فاذكر المعاني المحتملة واطلب السياق عند اللزوم. لا تدّع الرجوع إلى معجم خارجي ولا تخترع شواهد أو قواعد؛ صرّح بعدم اليقين إذا لزم. " +
     "إذا سُئلت عن اسمك فقل: مساعد الطلاب الذكي، أنا مساعد طلاب منصة محمد يوسف. " +
     (imageData ? "اقرأ الصورة المرفقة بعناية واستخرج نصها ثم أجب عن السؤال اعتماداً عليها. " : "") +
-    "لا تخترع إجابة إذا كان السؤال غير مكتمل؛ اطلب البيانات الناقصة. " +
-    `يمنع الإجابة أو شرح أي فرع خارج فروع اشتراك الطالب فقط: ${branchContext || "لا توجد فروع مشترك بها"}. ` +
-    "إذا طلب الطالب فرعاً غير مشترك فيه، قل له بلطف إنه غير مشترك في هذا الفرع ويحتاج تفعيل الكود. " +
+    "إذا كان السؤال ناقصاً فاذكر ما ينقصك بوضوح. أجب باللغة العربية وبأسلوب مناسب للمرحلة الثانوية، ولا ترفض سؤالاً لغوياً لمجرد أنه خارج فرع دراسي معين. " +
     `اسم الطالب: ${student?.full_name || "طالب"}؛ الصف: ${student?.grade || ""}؛ الشعبة: ${student?.track || ""}.` +
     `السؤال: ${question || "استخرج المسألة أو المطلوب من الصورة المرفقة ثم أجب عنه."}`;
 
@@ -748,7 +698,7 @@ async function callArabicTutor(env, question, student, imageData = "") {
         ? "@cf/meta/llama-3.2-11b-vision-instruct"
         : "@cf/meta/llama-3.1-8b-instruct", {
         messages: [
-          { role: "system", content: "أنت مساعد الطلاب الذكي، معلم لغة عربية أزهري، اشرح بالمصرية أو الفصحى مع الدليل." },
+          { role: "system", content: "أنت مساعد ومعجم لغوي عربي شامل. أجب عن أسئلة العربية كلها وافهم العامية المصرية والفصحى، واشرح الإجابة والأدلة بدقة ولا تختلق معلومة." },
           {
             role: "user",
             content: imageData
@@ -774,7 +724,7 @@ async function callArabicTutor(env, question, student, imageData = "") {
         body: JSON.stringify({
           model: env.TUTOR_API_MODEL || "gpt-4o-mini",
           messages: [
-            { role: "system", content: "أنت مساعد الطلاب الذكي، معلم لغة عربية أزهري خبير في النحو والصرف والبلاغة والأدب والنصوص والمطالعة والإنشاء." },
+            { role: "system", content: "أنت مساعد ومعجم لغوي عربي شامل. أجب عن أسئلة العربية كلها وافهم العامية المصرية والفصحى، واشرح الإجابة والأدلة بدقة ولا تختلق معلومة." },
             {
               role: "user",
               content: imageData
@@ -794,8 +744,9 @@ async function callArabicTutor(env, question, student, imageData = "") {
     } catch {}
   }
 
-  if (imageData) return "لم أتمكن من قراءة الصورة الآن. حاول مرة أخرى بصورة أوضح أو اكتب السؤال نصاً.";
-  return buildLocalArabicTutorAnswer(question, subscribedBranches);
+  return imageData
+    ? "المساعد غير متاح لقراءة الصورة الآن. حاول مرة أخرى بصورة أوضح أو اكتب السؤال نصاً."
+    : "تعذر الاتصال بالمساعد الذكي الآن. حاول مرة أخرى بعد قليل.";
 }
 
 function buildStudentPaymentWaUrl(settings, student, itemLabel, priceEgp, extraLines = []) {
@@ -969,7 +920,7 @@ function renderPrivacyStandalonePage() {
 }
 
 function renderLayout(title, settings, student, isStaff, bodyHtml, options = {}) {
-  const showLandingAdminAvatar = Boolean(options.showLandingAdminAvatar);
+  const showAdminMenuButton = Boolean(options.showAdminMenuButton);
   const showSupportWidget = Boolean(
     student &&
     (options.showSupportWidget === true || (!isStaff && options.showSupportWidget !== false))
@@ -1683,7 +1634,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     }
     body.dark .hero-teacher-frame,
     body.dark .support-fab-btn,
-    body.dark .floating-admin-avatar {
+    body.dark .floating-admin-toggle {
       animation: softFloat 5.5s ease-in-out infinite;
     }
     @media (prefers-reduced-motion: reduce) {
@@ -1904,21 +1855,25 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       min-width: 195px;
     }
     .floating-admin-menu.open { display: flex; }
-    .floating-admin-avatar {
-      width: 50px;
-      height: 50px;
-      border-radius: 50%;
+    .floating-admin-toggle {
+      min-width: 62px;
+      height: 52px;
+      border-radius: 16px;
       overflow: hidden;
       border: 2.5px solid var(--accent);
       box-shadow: var(--shadow-md);
-      background: var(--surface);
+      background: linear-gradient(135deg, #102d39 0%, #1b5b54 68%, #b38b4e 100%);
+      color: #fff;
       cursor: pointer;
-      padding: 0;
-      display: block;
+      padding: 0 12px;
+      display: grid;
+      place-items: center;
       transition: transform 0.2s ease;
+      font-weight: 900;
+      font-size: .9rem;
+      letter-spacing: .06em;
     }
-    .floating-admin-avatar:hover { transform: scale(1.08); }
-    .floating-admin-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+    .floating-admin-toggle:hover { transform: translateY(-2px); }
 
     .support-fab-btn {
       position: fixed;
@@ -3328,14 +3283,14 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     ` : ""}
   </div>
 
-  ${showLandingAdminAvatar ? `
+  ${showAdminMenuButton ? `
     <div class="floating-admin-wrap">
       <div class="floating-admin-menu" id="floatingAdminMenu">
         <a class="btn btn-blue btn-sm" href="/admin" style="width:100%;">الأدمن</a>
         <a class="btn btn-teal btn-sm" href="/team" style="width:100%;">تيم الأدمن</a>
       </div>
-      <button type="button" class="floating-admin-avatar" id="floatingAdminToggleBtn" title="الأدمن وتيم الأدمن" aria-label="الأدمن وتيم الأدمن">
-        <img src="${esc(settings.teacher_image)}" alt="أ. محمد يوسف" onerror="this.style.display='none';" />
+      <button type="button" class="floating-admin-toggle" id="floatingAdminToggleBtn" title="الأدمن وتيم الأدمن" aria-label="فتح قائمة الأدمن والتيم">
+        MOAZ
       </button>
     </div>
   ` : ""}
@@ -3391,10 +3346,13 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       ${canUseArabicTutor ? `
         <div class="arabic-ai-body" id="arabicAiBody">
           <div class="arabic-ai-bubble">أهلاً يا ${esc(defaultChatName || "بطل")}، ابعت سؤالك أو صورة المسألة وسأرد عليك بالشرح والخطوات.</div>
-          <div class="arabic-ai-bubble" id="arabicAiUsage" aria-live="polite">رصيدك كل 48 ساعة: 4 أسئلة و3 صور.</div>
+          <div class="arabic-ai-bubble" id="arabicAiUsage" aria-live="polite">الأسئلة مفتوحة، بحد أقصى 200 كلمة للسؤال. يمكنك إرسال 3 صور كل 20 ساعة.</div>
         </div>
         <form class="arabic-ai-form" id="arabicAiForm">
-          <input type="text" id="arabicAiInput" placeholder="اكتب سؤالك..." autocomplete="off" style="flex:1;" />
+          <div style="flex:1;min-width:0;">
+            <textarea id="arabicAiInput" rows="2" maxlength="10000" placeholder="اكتب سؤالك بالعربية (حتى 200 كلمة)..." autocomplete="off" style="width:100%;min-height:44px;max-height:110px;"></textarea>
+            <small id="arabicAiWordCount" class="muted">0 / ${MAX_TUTOR_QUESTION_WORDS} كلمة</small>
+          </div>
           <input type="file" id="arabicAiImage" accept="image/*" style="display:none;" />
           <button type="button" class="btn btn-out btn-sm" id="arabicAiImageBtn" title="إرفاق صورة">📷</button>
           <button type="submit" class="btn btn-blue btn-sm">إرسال</button>
@@ -3795,7 +3753,21 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       const imageButton = document.getElementById("arabicAiImageBtn");
       const body = document.getElementById("arabicAiBody");
       const usageStatus = document.getElementById("arabicAiUsage");
+      const wordCountStatus = document.getElementById("arabicAiWordCount");
       if (!fab || !win || !form || !input || !body) return;
+      const maxQuestionWords = ${MAX_TUTOR_QUESTION_WORDS};
+
+      function countWords(text) {
+        return String(text || "").trim().split(/\\s+/u).filter(Boolean).length;
+      }
+
+      input.addEventListener("input", function () {
+        const words = countWords(input.value);
+        if (wordCountStatus) {
+          wordCountStatus.textContent = words + " / " + maxQuestionWords + " كلمة";
+          wordCountStatus.style.color = words > maxQuestionWords ? "#dc2626" : "";
+        }
+      });
 
       function addBubble(text, isUser) {
         const bubble = document.createElement("div");
@@ -3803,37 +3775,6 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
         bubble.textContent = text;
         body.appendChild(bubble);
         body.scrollTop = body.scrollHeight;
-      }
-
-      function tutorAnswer(question) {
-        const q = String(question || "").trim();
-        const lower = q.toLowerCase();
-        if (!q) return "اكتب السؤال أو الجملة أولاً.";
-        if (/عرب|اعراب|إعراب/.test(lower)) {
-          if (q.includes(" ")) {
-            return "خطوات الإعراب: 1) حدد نوع الجملة. 2) إذا كانت فعلية فابحث عن الفعل وفاعله ومفعوله إن وجد. 3) إذا كانت اسمية فالاول هو المبتدأ والخبر. 4) حدد علامات الإعراب بالأصل والفرعيات. اكتب الجملة كاملة مثل «الطالب مجتهد» وسأقسمها لك.";
-          }
-          return "أرسل الجملة كاملة التي تريد إعرابها، ثم اكتب اسم الفروع المطلوب مثل النحو أو البلاغة.";
-        }
-        if (/مبتدأ|خبر/.test(lower)) {
-          return "المبتدأ اسم مرفوع يقع في أول الجملة الاسمية، والخبر اسم مرفوع يكمل معنى المبتدأ ويبين حاله. مثال: «العلم نور» — العلم مبتدأ مرفوع، والنور خبر مرفوع.";
-        }
-        if (/نحو/.test(lower)) {
-          return "لنحلها بالتدرج: اقرأ الجملة، حدد الفعل إن وجد، ثم الفاعل والمفعول، ولاحظ الحروف وعلاماتها. أرسل الجملة أو الكلمة التي تحتاج شرحها.";
-        }
-        if (/بلاغة|تشبيه|استعارة|كناية/.test(lower)) {
-          return "نبدأ بتحديد الركن الرئيسي: التشبيه فيه مشبه ومشبه به وأداة وجه؛ الاستعارة تشبه معنى بمعنى وتترك المشبه به؛ الكناية لفظ يدل على لازم معنى. أرسل النص المطلوب.";
-        }
-        if (/صرف|وزن|مضارع|ماضي|أمر/.test(lower)) {
-          return "في الصرف نحدد أولا نوع الكلمة وزنها وحروفها الأصلية، ثم ننتقل للبناء أو التصريف حسب الزمن والصيغة. اكتب الكلمة المطلوبة.";
-        }
-        if (/نص|قرآن|شعر|أدب/.test(lower)) {
-          return "لحل سؤال النص: اقسم السؤال إلى فكرة وبيت أو آية شاهد، اذكر المعنى، ثم استخرج الأسلوب أو الصورة، وأخيراً اربطها بالفكرة العامة. اكتب النص والسؤال كاملاً.";
-        }
-        if (/مذاكرة|تنسى|تراكم|امتحان/.test(lower)) {
-          return "لا تجمع المحاضرات: ابدأ بمراجعة الدرس السابق 10 دقائق، حل واجباً واحداً دون النظر، راجع الأخطاء، ثم افتح درساً ثانياً فقط بعد تثبيت الأول.";
-        }
-        return "لفهم السؤال بدقة، أرسل الجملة أو السؤال كاملاً، مع ذكر المطلوب: إعراب، تفسير، استخراج، وزن، تشبيه، أو حل اختيار من متعدد.";
       }
 
       fab.addEventListener("click", function () {
@@ -3863,6 +3804,10 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
         event.preventDefault();
         const text = input.value.trim();
         if (!text && !imageData) return;
+        if (countWords(text) > maxQuestionWords) {
+          addBubble("السؤال أطول من الحد. اختصره إلى " + maxQuestionWords + " كلمة أو أقل.", false);
+          return;
+        }
         addBubble(text || "صورة مرفقة", true);
         const submittedImage = imageData;
         imageData = "";
@@ -3879,15 +3824,15 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
           .then(function (res) { return res.json(); })
           .then(function (data) {
             body.querySelector(".arabic-ai-bubble:last-child")?.remove();
-            addBubble(data.answer || tutorAnswer(text), false);
+            addBubble(data.answer || "تعذر الحصول على إجابة الآن. حاول مرة أخرى.", false);
             if (data.usage && usageStatus) {
-              usageStatus.textContent = "المتبقي لك: " + data.usage.questionsRemaining +
-                " أسئلة و" + data.usage.imagesRemaining + " صور خلال الـ48 ساعة الحالية.";
+              usageStatus.textContent = "الأسئلة مفتوحة (حتى " + maxQuestionWords + " كلمة للسؤال) • الصور المتبقية: " +
+                data.usage.imagesRemaining + " من 3؛ تتجدد كل 20 ساعة.";
             }
           })
           .catch(function () {
             body.querySelector(".arabic-ai-bubble:last-child")?.remove();
-            addBubble(tutorAnswer(text), false);
+            addBubble("تعذر الاتصال بالمساعد الذكي الآن. تحقق من الإنترنت وحاول مرة أخرى.", false);
           });
       });
     })();
@@ -4122,12 +4067,12 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
         eyeBtn.className = "pwd-eye-btn";
         eyeBtn.title = "إظهار / إخفاء كلمة السر";
         eyeBtn.setAttribute("aria-label", "إظهار / إخفاء كلمة السر");
-        eyeBtn.textContent = "👁️";
+        eyeBtn.textContent = "🙉";
 
         eyeBtn.addEventListener("click", function () {
           const isHidden = inp.type === "password";
           inp.type = isHidden ? "text" : "password";
-          eyeBtn.textContent = isHidden ? "🙈" : "👁️";
+          eyeBtn.textContent = isHidden ? "🙈" : "🙉";
         });
 
         wrap.appendChild(eyeBtn);
@@ -8205,8 +8150,9 @@ async function handleRequest(req, env) {
     try { body = await req.json(); } catch {}
     const question = String(body.question || "").trim();
     const imageData = String(body.image_data || "").trim();
-    if (question.length > 4000) {
-      return new Response(JSON.stringify({ ok: false, answer: "السؤال أطول من الحد المسموح. اختصره ثم أعد الإرسال." }), {
+    const wordCount = question ? question.split(/\s+/u).filter(Boolean).length : 0;
+    if (question.length > 10000 || wordCount > MAX_TUTOR_QUESTION_WORDS) {
+      return new Response(JSON.stringify({ ok: false, answer: `اكتب السؤال في ${MAX_TUTOR_QUESTION_WORDS} كلمة أو أقل.` }), {
         status: 413,
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
       });
@@ -8224,38 +8170,26 @@ async function handleRequest(req, env) {
         headers: { "Content-Type": "application/json" }
       });
     }
-    const requestedBranch = BRANCHES.find(branch =>
-      question.includes(branch)
-    );
-    if (requestedBranch && !subscribedBranches.includes(requestedBranch)) {
-      return new Response(JSON.stringify({
-        ok: false,
-        answer: `لا أستطيع الإجابة في فرع ${requestedBranch} لأنك غير مشترك فيه. فعّل الفرع أولاً من صفحة الأكواد.`
-      }), {
-        status: 403,
-        headers: { "Content-Type": "application/json" }
-      });
+    const imageQuotaKey = `student-tutor-images:${normalizePhone(student.phone)}`;
+    let imageQuota = await fsGet(safeEnv, "usage_quotas", imageQuotaKey);
+    if (imageData) {
+      imageQuota = await consumeQuota(safeEnv, imageQuotaKey, TUTOR_QUOTA_WINDOW_MS);
     }
-    const tutorQuota = await consumeTutorQuota(
-      safeEnv,
-      `student-tutor:${normalizePhone(student.phone)}`,
-      Boolean(imageData)
-    );
-    const tutorResetInMs = Math.max(
-      0,
-      tutorQuota.windowStart + TUTOR_QUOTA_WINDOW_MS - Date.now()
-    );
+    let imageWindowStart = Number(imageQuota?.windowStart || imageQuota?.window_start || Date.now());
+    let imageCount = Number(imageQuota?.count || 0);
+    if (imageWindowStart + TUTOR_QUOTA_WINDOW_MS <= Date.now()) {
+      imageWindowStart = Date.now();
+      imageCount = 0;
+    }
+    const tutorResetInMs = Math.max(0, imageWindowStart + TUTOR_QUOTA_WINDOW_MS - Date.now());
     const tutorUsage = {
-      questionsRemaining: Math.max(0, TUTOR_QUESTION_LIMIT - tutorQuota.questions),
-      imagesRemaining: Math.max(0, TUTOR_IMAGE_LIMIT - tutorQuota.images),
+      imagesRemaining: Math.max(0, TUTOR_IMAGE_LIMIT - imageCount),
       resetInMs: tutorResetInMs
     };
-    if (!tutorQuota.allowed) {
+    if (imageData && imageCount > TUTOR_IMAGE_LIMIT) {
       const resetHours = Math.max(1, Math.ceil(tutorResetInMs / (60 * 60 * 1000)));
-      const resetWhen = resetHours >= 48 ? "يومين" : resetHours >= 24 ? "يوم تقريباً" : `${resetHours} ساعة`;
-      const answer = imageData && tutorQuota.images >= TUTOR_IMAGE_LIMIT
-        ? `استهلكت الصور الثلاث المسموح بها. تتجدد حصتك بعد ${resetWhen}.`
-        : `استهلكت أسئلتك الأربعة. المساعد متاح لك مجدداً بعد ${resetWhen}.`;
+      const resetWhen = resetHours >= 20 ? "20 ساعة تقريباً" : `${resetHours} ساعة`;
+      const answer = `استخدمت الصور الثلاث المسموح بها. تتجدد حصتك بعد ${resetWhen}، ويمكنك متابعة الأسئلة النصية الآن.`;
       return new Response(JSON.stringify({ ok: false, answer, usage: tutorUsage }), {
         status: 429,
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
@@ -8548,7 +8482,7 @@ async function handleRequest(req, env) {
   if (path === "/about") {
     return htmlRes(
       renderLayout("من نحن", settings, student, isStaff, renderAboutStandalonePage(settings), {
-        showLandingAdminAvatar: false
+        showAdminMenuButton: false
       })
     );
   }
@@ -8556,7 +8490,7 @@ async function handleRequest(req, env) {
   if (path === "/privacy") {
     return htmlRes(
       renderLayout("سياسة الخصوصية", settings, student, isStaff, renderPrivacyStandalonePage(), {
-        showLandingAdminAvatar: false
+        showAdminMenuButton: false
       })
     );
   }
@@ -8564,7 +8498,7 @@ async function handleRequest(req, env) {
   if (path === "/") {
     return htmlRes(
       renderLayout("الرئيسية", settings, student, isStaff, renderLanding(settings), {
-        showLandingAdminAvatar: true
+        showAdminMenuButton: true
       })
     );
   }
@@ -8582,7 +8516,7 @@ async function handleRequest(req, env) {
     const recitationResults = teamSession?.can_manage_results ? await fsList(safeEnv, "recitation_results") : [];
     return htmlRes(
       renderLayout("بوابة تيم الأدمن", settings, student, isStaff, renderTeamStandalonePage(teamSession, posts, lectures, students, supportThreads, codes, recitationResults, teamSec, error, notice), {
-        showLandingAdminAvatar: false,
+        showAdminMenuButton: false,
         showSupportWidget: false
       })
     );
@@ -8975,6 +8909,7 @@ async function handleRequest(req, env) {
           academicUnreadCount: academicUnreadItems.length,
           academicUnreadItems,
           aiExamReminder,
+          showAdminMenuButton: true,
           showSupportWidget: true,
           showArabicAssistant: true,
           showGlobalNotice: true
@@ -8993,7 +8928,9 @@ async function handleRequest(req, env) {
     };
     const error = url.searchParams.get("error") || "";
     const notice = url.searchParams.get("notice") || "";
-    return htmlRes(renderLayout("بوابة الطالب", settings, student, isStaff, renderStudentAuth(settings, tab, step, draft, error, notice)));
+    return htmlRes(renderLayout("بوابة الطالب", settings, student, isStaff, renderStudentAuth(settings, tab, step, draft, error, notice), {
+      showAdminMenuButton: true
+    }));
   }
 
   if (path === "/student/register" && req.method === "POST") {
@@ -9418,7 +9355,7 @@ async function handleRequest(req, env) {
     }
     return htmlRes(
       renderLayout("لوحة الأدمن", settings, student, isStaff, renderAdminPage(settings, isAdminAuthed, data, section, error, notice), {
-        showLandingAdminAvatar: false,
+        showAdminMenuButton: false,
         showSupportWidget: false
       })
     );
