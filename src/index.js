@@ -43,6 +43,11 @@ const PASSWORD_HASH_ITERATIONS = 100000;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const IMAGE_UPLOAD_WINDOW_MS = 20 * 60 * 60 * 1000;
 const FORUM_POST_WINDOW_MS = 20 * 60 * 60 * 1000;
+const TUTOR_QUOTA_WINDOW_MS = 48 * 60 * 60 * 1000;
+const TUTOR_QUESTION_LIMIT = 4;
+const TUTOR_IMAGE_LIMIT = 3;
+const FORUM_POST_LIMIT = 20;
+const FORUM_IMAGE_LIMIT = 3;
 const STUDENT_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 const AUTH_ATTEMPT_WINDOW_MS = 20 * 60 * 1000;
 const MAX_AUTH_FAILURES = 5;
@@ -263,6 +268,26 @@ function redirectRes(location, extraHeaders = {}) {
   });
 }
 
+function parseDocRow(row) {
+  let parsed = {};
+  try {
+    parsed = JSON.parse(row.data || "{}");
+  } catch {
+    parsed = {};
+  }
+  return { ...parsed, id: String(row.id) };
+}
+
+async function fsQuery(env, query, ...params) {
+  try {
+    const res = await env.DB.prepare(query).bind(...params).all();
+    const rows = Array.isArray(res?.results) ? res.results : [];
+    return rows.map(parseDocRow);
+  } catch {
+    throw new Error("تعذر تحميل البيانات المطلوبة من قاعدة البيانات.");
+  }
+}
+
 async function fsList(env, col) {
   try {
     const res = await env.DB
@@ -271,15 +296,7 @@ async function fsList(env, col) {
       .all();
 
     const rows = Array.isArray(res?.results) ? res.results : [];
-    return rows.map((row) => {
-      let parsed = {};
-      try {
-        parsed = JSON.parse(row.data || "{}");
-      } catch {
-        parsed = {};
-      }
-      return { ...parsed, id: String(row.id) };
-    });
+    return rows.map(parseDocRow);
   } catch {
     throw new Error(`تعذر تحميل بيانات ${col} من قاعدة البيانات.`);
   }
@@ -388,6 +405,94 @@ async function consumeQuota(env, key, windowMs) {
   return {
     count: Number(row?.count || 0),
     windowStart: Number(row?.window_start || now)
+  };
+}
+
+async function consumeTutorQuota(env, key, hasImage) {
+  const now = Date.now();
+  const imageCount = hasImage ? 1 : 0;
+  const row = await env.DB.prepare(
+    `INSERT INTO docs (col, id, data)
+     VALUES ('usage_quotas', ?, json_object('window_start', ?, 'questions', 1, 'images', ?, 'allowed', 1))
+     ON CONFLICT(col, id) DO UPDATE SET data =
+       CASE
+         WHEN CAST(json_extract(docs.data, '$.window_start') AS INTEGER) + ? <= ?
+         THEN excluded.data
+         WHEN CAST(json_extract(docs.data, '$.questions') AS INTEGER) >= ?
+           OR (? = 1 AND CAST(json_extract(docs.data, '$.images') AS INTEGER) >= ?)
+         THEN json_set(docs.data, '$.allowed', 0)
+         ELSE json_set(
+           docs.data,
+           '$.questions', CAST(json_extract(docs.data, '$.questions') AS INTEGER) + 1,
+           '$.images', CAST(json_extract(docs.data, '$.images') AS INTEGER) + ?,
+           '$.allowed', 1
+         )
+       END
+     RETURNING
+       json_extract(data, '$.questions') AS questions,
+       json_extract(data, '$.images') AS images,
+       json_extract(data, '$.window_start') AS window_start,
+       json_extract(data, '$.allowed') AS allowed`
+  ).bind(
+    String(key),
+    now,
+    imageCount,
+    TUTOR_QUOTA_WINDOW_MS,
+    now,
+    TUTOR_QUESTION_LIMIT,
+    imageCount,
+    TUTOR_IMAGE_LIMIT,
+    imageCount
+  ).first();
+  return {
+    questions: Number(row?.questions || 0),
+    images: Number(row?.images || 0),
+    windowStart: Number(row?.window_start || now),
+    allowed: Boolean(Number(row?.allowed || 0))
+  };
+}
+
+async function consumeForumQuota(env, key, hasImage) {
+  const now = Date.now();
+  const imageCount = hasImage ? 1 : 0;
+  const row = await env.DB.prepare(
+    `INSERT INTO docs (col, id, data)
+     VALUES ('usage_quotas', ?, json_object('window_start', ?, 'posts', 1, 'images', ?, 'allowed', 1))
+     ON CONFLICT(col, id) DO UPDATE SET data =
+       CASE
+         WHEN CAST(json_extract(docs.data, '$.window_start') AS INTEGER) + ? <= ?
+         THEN excluded.data
+         WHEN CAST(json_extract(docs.data, '$.posts') AS INTEGER) >= ?
+           OR (? = 1 AND CAST(json_extract(docs.data, '$.images') AS INTEGER) >= ?)
+         THEN json_set(docs.data, '$.allowed', 0)
+         ELSE json_set(
+           docs.data,
+           '$.posts', CAST(json_extract(docs.data, '$.posts') AS INTEGER) + 1,
+           '$.images', CAST(json_extract(docs.data, '$.images') AS INTEGER) + ?,
+           '$.allowed', 1
+         )
+       END
+     RETURNING
+       json_extract(data, '$.posts') AS posts,
+       json_extract(data, '$.images') AS images,
+       json_extract(data, '$.window_start') AS window_start,
+       json_extract(data, '$.allowed') AS allowed`
+  ).bind(
+    String(key),
+    now,
+    imageCount,
+    FORUM_POST_WINDOW_MS,
+    now,
+    FORUM_POST_LIMIT,
+    imageCount,
+    FORUM_IMAGE_LIMIT,
+    imageCount
+  ).first();
+  return {
+    posts: Number(row?.posts || 0),
+    images: Number(row?.images || 0),
+    windowStart: Number(row?.window_start || now),
+    allowed: Boolean(Number(row?.allowed || 0))
   };
 }
 
@@ -3243,16 +3348,17 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       <div class="arabic-ai-header">
         <div>
           <strong>مساعد الطلاب الذكي</strong>
-          <div style="font-size:0.74rem;opacity:0.88;">فروع اشتراكك: ${esc(studentSubscribedBranches.join(" • "))}</div>
+          <div style="font-size:0.74rem;opacity:0.88;">المساعد الذكي • متاح للمشتركين وطلاب السنتر</div>
         </div>
         <button type="button" class="support-chat-close" id="arabicAiClose" aria-label="إغلاق">×</button>
       </div>
       ${canUseArabicTutor ? `
         <div class="arabic-ai-body" id="arabicAiBody">
-          <div class="arabic-ai-bubble">أهلاً يا ${esc(defaultChatName || "بطل")}، اكتب السؤال أو الجملة، وسأساعدك في التفسير والإعراب وخطوات الحل.</div>
+          <div class="arabic-ai-bubble">أهلاً يا ${esc(defaultChatName || "بطل")}، ابعت سؤالك أو صورة المسألة وسأرد عليك بالشرح والخطوات.</div>
+          <div class="arabic-ai-bubble" id="arabicAiUsage" aria-live="polite">رصيدك كل 48 ساعة: 4 أسئلة و3 صور.</div>
         </div>
         <form class="arabic-ai-form" id="arabicAiForm">
-          <input type="text" id="arabicAiInput" placeholder="اكتب مسألة عربية أو جملة للإعراب..." autocomplete="off" style="flex:1;" />
+          <input type="text" id="arabicAiInput" placeholder="اكتب سؤالك..." autocomplete="off" style="flex:1;" />
           <input type="file" id="arabicAiImage" accept="image/*" style="display:none;" />
           <button type="button" class="btn btn-out btn-sm" id="arabicAiImageBtn" title="إرفاق صورة">📷</button>
           <button type="submit" class="btn btn-blue btn-sm">إرسال</button>
@@ -3489,6 +3595,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       const imageInput = document.getElementById("arabicAiImage");
       const imageButton = document.getElementById("arabicAiImageBtn");
       const body = document.getElementById("arabicAiBody");
+      const usageStatus = document.getElementById("arabicAiUsage");
       if (!fab || !win || !form || !input || !body) return;
 
       function addBubble(text, isUser) {
@@ -3574,6 +3681,10 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
           .then(function (data) {
             body.querySelector(".arabic-ai-bubble:last-child")?.remove();
             addBubble(data.answer || tutorAnswer(text), false);
+            if (data.usage && usageStatus) {
+              usageStatus.textContent = "المتبقي لك: " + data.usage.questionsRemaining +
+                " أسئلة و" + data.usage.imagesRemaining + " صور خلال الـ48 ساعة الحالية.";
+            }
           })
           .catch(function () {
             body.querySelector(".arabic-ai-bubble:last-child")?.remove();
@@ -3848,7 +3959,10 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       const isLoggedStaff = ${isStaff ? "true" : "false"};
       if (!isLoggedStudent && !isLoggedStaff) return;
 
+      let sessionCheckInFlight = false;
       async function checkSingleStudentSession() {
+        if (document.visibilityState !== "visible" || sessionCheckInFlight) return;
+        sessionCheckInFlight = true;
         try {
           const res = await fetch("/api/session/check");
           if (!res.ok) return;
@@ -3856,10 +3970,15 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
           if (data.kicked) {
             window.location.href = data.redirect || "/student?tab=login";
           }
-        } catch {}
+        } catch {} finally {
+          sessionCheckInFlight = false;
+        }
       }
       checkSingleStudentSession();
-      setInterval(checkSingleStudentSession, 1000);
+      setInterval(checkSingleStudentSession, 30000);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") checkSingleStudentSession();
+      });
     })();
 
     (function initSupportAndBellNotifications() {
@@ -4068,7 +4187,10 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       });
 
       let lastForumAlertKey = localStorage.getItem("jakh_forum_alert_key") || "";
+      let forumPollInFlight = false;
       async function pollForumReplies() {
+        if (document.visibilityState !== "visible" || forumPollInFlight) return;
+        forumPollInFlight = true;
         try {
           const response = await fetch("/api/student/alerts");
           if (!response.ok) return;
@@ -4086,10 +4208,15 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
           }
           serverAcademicItems.splice(0, serverAcademicItems.length, ...items);
           refreshAllBells();
-        } catch {}
+        } catch {} finally {
+          forumPollInFlight = false;
+        }
       }
       if (isStaffPage) {
+        let staffBellPollInFlight = false;
         async function pollStaffBell() {
+          if (document.visibilityState !== "visible" || staffBellPollInFlight) return;
+          staffBellPollInFlight = true;
           try {
             const response = await fetch("/api/staff/alerts");
             if (!response.ok) return;
@@ -4108,13 +4235,21 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
             }
             serverAcademicItems.splice(0, serverAcademicItems.length, ...staffItems);
             refreshAllBells();
-          } catch {}
+          } catch {} finally {
+            staffBellPollInFlight = false;
+          }
         }
         pollStaffBell();
-        setInterval(pollStaffBell, 6000);
+        setInterval(pollStaffBell, 30000);
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") pollStaffBell();
+        });
       } else {
         pollForumReplies();
-        setInterval(pollForumReplies, 8000);
+        setInterval(pollForumReplies, 30000);
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") pollForumReplies();
+        });
       }
 
       if (new URLSearchParams(location.search).get("open_support") === "1" && winEl) {
@@ -4183,7 +4318,10 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
         refreshAllBells();
       }
 
+      let supportSyncInFlight = false;
       async function syncThread() {
+        if (document.visibilityState !== "visible" || !winEl?.classList.contains("open") || supportSyncInFlight) return;
+        supportSyncInFlight = true;
         try {
           const res = await fetch("/api/support/thread?session_id=" + encodeURIComponent(sessionId));
           if (!res.ok) return;
@@ -4214,7 +4352,9 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
             markAllCurrentAdminMessagesAsRead();
           }
           renderChatMessages();
-        } catch {}
+        } catch {} finally {
+          supportSyncInFlight = false;
+        }
       }
 
       fabBtn?.addEventListener("click", function () {
@@ -4372,7 +4512,10 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
 
       renderChatMessages();
       syncThread();
-      setInterval(syncThread, 7000);
+      setInterval(syncThread, 15000);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") syncThread();
+      });
     })();
   </script>
 </body>
@@ -5323,7 +5466,7 @@ function buildPlayerFromUrl(videoUrl, lectureId = "") {
     mainContentHtml = `
       <div class="card">
         <h2 style="font-weight:900; margin-bottom:6px;">منتدى فروع اللغة العربية</h2>
-        <p class="muted" style="font-size:0.88rem; margin-bottom:14px;">يمكنك فتح المنتديات الخاصة بفروع اشتراكك فقط، ثم كتابة مشاركتك أو إرفاق صورة لترد عليها الإدارة.</p>
+        <p class="muted" style="font-size:0.88rem; margin-bottom:14px;">اكتب حتى 20 سؤالاً وأرفق 3 صور كحد أقصى كل 20 ساعة، وسيجيبك فريق الإدارة.</p>
 
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
           ${subscribedBranches.map(br => `
@@ -5341,7 +5484,7 @@ function buildPlayerFromUrl(videoUrl, lectureId = "") {
           <div class="field">
             <label>إرفاق صورة (اختياري)</label>
             <input type="file" id="forumImageFile" accept="image/jpeg,image/png,image/webp,image/gif" />
-            <small class="muted">حتى 4 ميجابايت للصورة، وبحد أقصى 3 صور لكل طالب خلال 20 ساعة.</small>
+            <small class="muted">حتى 4 ميجابايت للصورة، وبحد أقصى 3 صور و20 مشاركة كل 20 ساعة.</small>
             <img id="forumImagePreview" class="ticket-img-thumb" style="display:none;" alt="معاينة صورة المنتدى" />
           </div>
           <button type="submit" class="btn btn-blue">نشر في منتدى ${esc(forumBranchParam)}</button>
@@ -6068,7 +6211,10 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
 
       let lastAlertKey = localStorage.getItem("nb_team_last_alert") || "";
       let lastAlertAt = Number(localStorage.getItem("nb_team_last_alert_at") || 0);
+      let teamAlertPollInFlight = false;
       async function pollTeamAlerts() {
+        if (document.visibilityState !== "visible" || teamAlertPollInFlight) return;
+        teamAlertPollInFlight = true;
         try {
           const res = await fetch("/api/staff/alerts");
           if (!res.ok) return;
@@ -6093,10 +6239,15 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
               });
             }
           }
-        } catch {}
+        } catch {} finally {
+          teamAlertPollInFlight = false;
+        }
       }
       pollTeamAlerts();
-      setInterval(pollTeamAlerts, 6000);
+      setInterval(pollTeamAlerts, 30000);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") pollTeamAlerts();
+      });
     })();
   </script>`;
 }
@@ -7397,7 +7548,10 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
       });
       let lastKey = localStorage.getItem("nb_team_last_alert") || "";
       let lastAt = Number(localStorage.getItem("nb_team_last_alert_at") || 0);
+      let adminAlertPollInFlight = false;
       async function poll() {
+        if (document.visibilityState !== "visible" || adminAlertPollInFlight) return;
+        adminAlertPollInFlight = true;
         try {
           const response = await fetch("/api/staff/alerts");
           if (!response.ok) return;
@@ -7419,10 +7573,15 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
               new Notification(data.title || "رسالة طالب جديدة", { body: data.body || "" });
             }
           }
-        } catch {}
+        } catch {} finally {
+          adminAlertPollInFlight = false;
+        }
       }
       poll();
-      setInterval(poll, 6000);
+      setInterval(poll, 30000);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") poll();
+      });
     })();
   </script>`;
 }
@@ -7611,28 +7770,44 @@ async function handleRequest(req, env) {
         headers: { "Content-Type": "application/json" }
       });
     }
-    const posts = await fsList(safeEnv, "forum_posts");
-    const supportThreads = await fsList(safeEnv, "support_threads");
-    const pendingForum = posts.filter(p => !String(p.reply || "").trim() && !p.reply_image_url && !p.reply_audio_url);
-    const latestPendingForum = pendingForum.sort((a, b) =>
-      String(b.created_at || "").localeCompare(String(a.created_at || ""))
-    )[0];
-    const pendingSupport = supportThreads.map(thread => {
-      const threadMessages = Array.isArray(thread.messages) ? thread.messages : [];
-      const message = threadMessages[threadMessages.length - 1] || null;
-      return message?.sender === "user" ? { thread, message } : null;
-    }).filter(Boolean).sort((a, b) =>
-      String(b.message.at || b.thread.updated_at || "").localeCompare(String(a.message.at || a.thread.updated_at || ""))
-    )[0];
+    const [pendingForumRows, pendingSupportRows] = await Promise.all([
+      fsQuery(
+        safeEnv,
+        `SELECT id, data FROM docs
+         WHERE col = 'forum_posts'
+           AND COALESCE(json_extract(data, '$.reply'), '') = ''
+           AND COALESCE(json_extract(data, '$.reply_image_url'), '') = ''
+           AND COALESCE(json_extract(data, '$.reply_audio_url'), '') = ''
+         ORDER BY json_extract(data, '$.created_at') DESC
+         LIMIT 1`
+      ),
+      fsQuery(
+        safeEnv,
+        `SELECT id, data FROM docs
+         WHERE col = 'support_threads'
+           AND json_extract(data, '$.messages[#-1].sender') = 'user'
+         ORDER BY json_extract(data, '$.updated_at') DESC
+         LIMIT 1`
+      )
+    ]);
+    const latestPendingForum = pendingForumRows[0] || null;
+    const pendingSupportThread = pendingSupportRows[0] || null;
+    const pendingSupportMessage = Array.isArray(pendingSupportThread?.messages)
+      ? pendingSupportThread.messages[pendingSupportThread.messages.length - 1]
+      : null;
+    const pendingSupport = pendingSupportMessage
+      ? { thread: pendingSupportThread, message: pendingSupportMessage }
+      : null;
 
     const supportCreatedAt = pendingSupport?.message.at || pendingSupport?.thread.updated_at || "";
     const forumCreatedAt = latestPendingForum?.created_at || "";
     const useSupport = Boolean(pendingSupport && (!latestPendingForum || supportCreatedAt >= forumCreatedAt));
     if (isAdminAuthed) {
-      const authEvents = await fsList(safeEnv, "auth_events");
-      const latestAuthEvent = authEvents.sort((a, b) =>
-        String(b.created_at || "").localeCompare(String(a.created_at || ""))
-      )[0];
+      const latestAuthEvents = await fsQuery(
+        safeEnv,
+        "SELECT id, data FROM docs WHERE col = 'auth_events' ORDER BY json_extract(data, '$.created_at') DESC LIMIT 1"
+      );
+      const latestAuthEvent = latestAuthEvents[0] || null;
       const latestPendingAt = useSupport ? supportCreatedAt : forumCreatedAt;
       if (latestAuthEvent && String(latestAuthEvent.created_at || "") >= latestPendingAt) {
         return new Response(JSON.stringify({
@@ -7685,12 +7860,6 @@ async function handleRequest(req, env) {
         headers: { "Content-Type": "application/json" }
       });
     }
-    if (await incrementRateLimit(safeEnv, `tutor:${normalizePhone(student.phone)}`, 60_000) > 8) {
-      return new Response(JSON.stringify({ ok: false, answer: "تم تجاوز عدد الأسئلة المسموح مؤقتاً. حاول بعد دقيقة." }), {
-        status: 429,
-        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
-      });
-    }
     if (Number(req.headers.get("Content-Length") || 0) > MAX_IMAGE_BYTES * 1.5 + 20_000) {
       return new Response(JSON.stringify({ ok: false, answer: "حجم الطلب أكبر من المسموح." }), {
         status: 413,
@@ -7720,15 +7889,6 @@ async function handleRequest(req, env) {
         headers: { "Content-Type": "application/json" }
       });
     }
-    if (imageData) {
-      const quota = await consumeQuota(safeEnv, `student-images:${normalizePhone(student.phone)}`, IMAGE_UPLOAD_WINDOW_MS);
-      if (quota.count > 3) {
-        return new Response(JSON.stringify({ ok: false, answer: "وصلت إلى الحد المسموح: 3 صور خلال 20 ساعة." }), {
-          status: 429,
-          headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
-        });
-      }
-    }
     const requestedBranch = BRANCHES.find(branch =>
       question.includes(branch)
     );
@@ -7741,11 +7901,36 @@ async function handleRequest(req, env) {
         headers: { "Content-Type": "application/json" }
       });
     }
+    const tutorQuota = await consumeTutorQuota(
+      safeEnv,
+      `student-tutor:${normalizePhone(student.phone)}`,
+      Boolean(imageData)
+    );
+    const tutorResetInMs = Math.max(
+      0,
+      tutorQuota.windowStart + TUTOR_QUOTA_WINDOW_MS - Date.now()
+    );
+    const tutorUsage = {
+      questionsRemaining: Math.max(0, TUTOR_QUESTION_LIMIT - tutorQuota.questions),
+      imagesRemaining: Math.max(0, TUTOR_IMAGE_LIMIT - tutorQuota.images),
+      resetInMs: tutorResetInMs
+    };
+    if (!tutorQuota.allowed) {
+      const resetHours = Math.max(1, Math.ceil(tutorResetInMs / (60 * 60 * 1000)));
+      const resetWhen = resetHours >= 48 ? "يومين" : resetHours >= 24 ? "يوم تقريباً" : `${resetHours} ساعة`;
+      const answer = imageData && tutorQuota.images >= TUTOR_IMAGE_LIMIT
+        ? `استهلكت الصور الثلاث المسموح بها. تتجدد حصتك بعد ${resetWhen}.`
+        : `استهلكت أسئلتك الأربعة. المساعد متاح لك مجدداً بعد ${resetWhen}.`;
+      return new Response(JSON.stringify({ ok: false, answer, usage: tutorUsage }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
+      });
+    }
     const asksAssistantName = /اسمك ايه|اسمك إيه|ما اسمك|مين انت|مين أنت|انت مين|أنت مين/i.test(question);
     const answer = asksAssistantName
       ? "أنا مساعد الطلاب الذكي، المساعد التعليمي لطلاب منصة محمد يوسف."
       : await callArabicTutor(safeEnv, question, student, imageData);
-    return new Response(JSON.stringify({ ok: true, answer }), {
+    return new Response(JSON.stringify({ ok: true, answer, usage: tutorUsage }), {
       headers: { "Content-Type": "application/json" }
     });
   }
@@ -7757,7 +7942,21 @@ async function handleRequest(req, env) {
         headers: { "Content-Type": "application/json" }
       });
     }
-    const posts = await fsList(safeEnv, "forum_posts");
+    const phone = normalizePhone(student.phone);
+    const posts = await fsQuery(
+      safeEnv,
+      `SELECT id, data FROM docs
+       WHERE col = 'forum_posts'
+         AND json_extract(data, '$.student_phone') = ?
+         AND (
+           COALESCE(json_extract(data, '$.reply'), '') != ''
+           OR COALESCE(json_extract(data, '$.reply_image_url'), '') != ''
+           OR COALESCE(json_extract(data, '$.reply_audio_url'), '') != ''
+         )
+       ORDER BY COALESCE(json_extract(data, '$.replied_at'), json_extract(data, '$.created_at')) DESC
+       LIMIT 8`,
+      phone
+    );
     const lectureItems = (Array.isArray(student.lecture_notifications) ? student.lecture_notifications : [])
       .map(item => ({
         key: String(item.key || ""),
@@ -7783,7 +7982,15 @@ async function handleRequest(req, env) {
         href: `/student?section=forum&forum_branch=${encodeURIComponent(post.branch || BRANCHES[0])}`,
         at: String(post.replied_at || post.created_at || "")
       }));
-    const supportThreads = await fsList(safeEnv, "support_threads");
+    const supportThreads = await fsQuery(
+      safeEnv,
+      `SELECT id, data FROM docs
+       WHERE col = 'support_threads'
+         AND json_extract(data, '$.student_phone') = ?
+       ORDER BY json_extract(data, '$.updated_at') DESC
+       LIMIT 30`,
+      phone
+    );
     const supportItems = supportThreads
       .filter(thread => normalizePhone(thread.student_phone) === normalizePhone(student.phone))
       .map(thread => {
@@ -8664,15 +8871,17 @@ async function handleRequest(req, env) {
     if (message.length > 4000 || (imageUrl && (imageBytes < 0 || imageBytes > MAX_IMAGE_BYTES))) {
       return redirectRes(`/student?section=forum&forum_branch=${encodeURIComponent(branch)}&error=` + encodeURIComponent("الصورة غير صالحة أو تجاوزت 4 ميجابايت، أو أن المشاركة أطول من المسموح."));
     }
-    const postQuota = await consumeQuota(safeEnv, `student-forum-posts:${normalizePhone(student.phone)}`, FORUM_POST_WINDOW_MS);
-    if (postQuota.count > 10) {
-      return redirectRes(`/student?section=forum&forum_branch=${encodeURIComponent(branch)}&error=` + encodeURIComponent("وصلت إلى الحد المسموح: 10 مشاركات خلال 20 ساعة."));
-    }
-    if (imageUrl) {
-      const imageQuota = await consumeQuota(safeEnv, `student-images:${normalizePhone(student.phone)}`, IMAGE_UPLOAD_WINDOW_MS);
-      if (imageQuota.count > 3) {
-        return redirectRes(`/student?section=forum&forum_branch=${encodeURIComponent(branch)}&error=` + encodeURIComponent("وصلت إلى الحد المسموح: 3 صور خلال 20 ساعة."));
-      }
+    const phone = normalizePhone(student.phone);
+    const forumQuota = await consumeForumQuota(
+      safeEnv,
+      `student-forum-usage:${phone}`,
+      Boolean(imageUrl)
+    );
+    if (!forumQuota.allowed) {
+      const error = imageUrl && forumQuota.images >= FORUM_IMAGE_LIMIT
+        ? "وصلت إلى الحد المسموح: 3 صور خلال 20 ساعة."
+        : "وصلت إلى الحد المسموح: 20 مشاركة خلال 20 ساعة.";
+      return redirectRes(`/student?section=forum&forum_branch=${encodeURIComponent(branch)}&error=` + encodeURIComponent(error));
     }
     const id = "fp_" + Date.now();
     await fsSet(safeEnv, "forum_posts", id, {
