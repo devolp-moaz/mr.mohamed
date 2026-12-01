@@ -1,3 +1,5 @@
+import { PLATFORM_LOGO } from "./platform-logo.js";
+
 const BRANCHES = ["النحو", "الصرف", "البلاغة", "الأدب", "النصوص", "المطالعة", "الإنشاء"];
 const GRADES = [
   "الأول الثانوي الأزهري",
@@ -34,7 +36,6 @@ const EGYPT_GOVERNORATES = [
   "شمال سيناء"
 ];
 const TEACHER_MAIN_PHOTO = "https://www.mohammedyoussef2027.com/public/heroPhotos/teacher-photo.png";
-const PLATFORM_LOGO = "/platform-logo.jpeg";
 const DEFAULT_ADMIN_EMAIL = "mohmed@mr.com";
 const DEFAULT_ADMIN_PASSWORD = "2026";
 const PLATFORM_NAME = "منصة محمد يوسف";
@@ -941,13 +942,13 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
   const academicUnreadCount = Number(options.academicUnreadCount || 0);
   const academicUnreadItems = Array.isArray(options.academicUnreadItems) ? options.academicUnreadItems : [];
   const aiExamReminder = options.aiExamReminder || null;
-  const isCenterSubscriber = Boolean(student && (student.is_center_student || student.center_code));
+  const isCenterSubscriber = Boolean(student && (student.is_center_student || student.center_code || student.center_name));
   const studentSubscribedBranches = isCenterSubscriber
     ? [...BRANCHES]
     : (student && Array.isArray(student.branches) ? student.branches.map(String).filter(Boolean) : []);
   const canUseArabicTutor = studentSubscribedBranches.length > 0;
   const showFloatingJakhWord = Boolean(!isStaff && options.showFloatingJakhWord !== false);
-  const showArabicAssistant = Boolean(student && !isStaff && options.showArabicAssistant === true && canUseArabicTutor);
+  const showArabicAssistant = Boolean(student && !isStaff && options.showArabicAssistant === true);
 
   const ytHref = safeExternalUrl(settings.youtube_url);
   const ttHref = safeExternalUrl(settings.tiktok_url);
@@ -8113,7 +8114,7 @@ async function handleRequest(req, env) {
         headers: { "Content-Type": "application/json" }
       });
     }
-    const isCenterSubscriber = Boolean(student.is_center_student || student.center_code);
+    const isCenterSubscriber = Boolean(student.is_center_student || student.center_code || student.center_name);
     const subscribedBranches = isCenterSubscriber
       ? [...BRANCHES]
       : (Array.isArray(student.branches) ? student.branches.map(String).filter(Boolean) : []);
@@ -9171,7 +9172,7 @@ async function handleRequest(req, env) {
     let fd;
     try { fd = await req.formData(); } catch { return redirectRes("/student?section=forum&error=" + encodeURIComponent("تعذر قراءة المشاركة.")); }
     const branch = String(fd.get("branch") || BRANCHES[0]).trim();
-    const isCenterSubscriber = Boolean(student.is_center_student || student.center_code);
+    const isCenterSubscriber = Boolean(student.is_center_student || student.center_code || student.center_name);
     const subscribedBranches = isCenterSubscriber
       ? [...BRANCHES]
       : (Array.isArray(student.branches) ? student.branches.map(String).filter(Boolean) : []);
