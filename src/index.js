@@ -34,6 +34,7 @@ const EGYPT_GOVERNORATES = [
   "شمال سيناء"
 ];
 const TEACHER_MAIN_PHOTO = "https://www.mohammedyoussef2027.com/public/heroPhotos/teacher-photo.png";
+const PLATFORM_LOGO = "/platform-logo.jpeg";
 const DEFAULT_ADMIN_EMAIL = "mohmed@mr.com";
 const DEFAULT_ADMIN_PASSWORD = "2026";
 const PLATFORM_NAME = "منصة محمد يوسف";
@@ -52,6 +53,7 @@ const FORUM_IMAGE_LIMIT = 3;
 const STUDENT_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 const AUTH_ATTEMPT_WINDOW_MS = 20 * 60 * 1000;
 const MAX_AUTH_FAILURES = 5;
+const RECITATION_GRADES = ["A", "B", "C", "D", "E", "F"];
 
 function generateCenterCodeMO() {
   let digits = "";
@@ -564,19 +566,22 @@ async function getSettings(env) {
 }
 
 async function verifyAdminCredentials(env, settings, emailInput, passwordInput) {
-  const cleanEmail = String(emailInput || "").trim().toLowerCase();
+  const cleanUsername = String(emailInput || "").trim().toLowerCase();
   const rawPass = String(passwordInput || "");
-  if (!cleanEmail || !rawPass) return false;
+  if (!cleanUsername || !rawPass) return false;
 
-  const allowedEmails = new Set([
-    DEFAULT_ADMIN_EMAIL.toLowerCase(),
-    String(settings.admin_email || "").trim().toLowerCase(),
-    String(env.ADMIN_EMAIL || "").trim().toLowerCase()
-  ].filter(Boolean));
+  const hasSavedCredentials = Boolean(settings.admin_password || settings.admin_password_hash);
+  const allowedUsernames = hasSavedCredentials
+    ? new Set([String(settings.admin_email || "").trim().toLowerCase()].filter(Boolean))
+    : new Set([
+        DEFAULT_ADMIN_EMAIL.toLowerCase(),
+        String(settings.admin_email || "").trim().toLowerCase(),
+        String(env.ADMIN_EMAIL || "").trim().toLowerCase()
+      ].filter(Boolean));
 
-  if (!allowedEmails.has(cleanEmail)) return false;
+  if (!allowedUsernames.has(cleanUsername)) return false;
 
-  const validEnv = rawPass === String(env.ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD);
+  const validEnv = !hasSavedCredentials && rawPass === String(env.ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD);
   const validFirestorePlain = Boolean(settings.admin_password && rawPass === String(settings.admin_password));
   const validSavedHash = Boolean(settings.admin_password_hash && await verifyPassword(rawPass, settings.admin_password_hash));
 
@@ -638,7 +643,7 @@ function checkCenterStudentLectureAccess(student, lecture) {
     return { allowed: true, reason: "" };
   }
 
-  const requiresAtt = Boolean(lecture.requires_attendance);
+  const requiresAtt = Boolean(lecture.requires_attendance || isCenter);
   const attendedCodes = Array.isArray(lecture.attended_codes)
     ? lecture.attended_codes.map(c => String(c || "").trim().toUpperCase())
     : [];
@@ -1005,8 +1010,8 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   ${settings.google_site_verification ? `<meta name="google-site-verification" content="${esc(settings.google_site_verification)}" />` : ""}
   <title>${esc(title)} | ${PLATFORM_NAME}</title>
-  <link rel="icon" type="image/png" href="${esc(settings.teacher_image)}" />
-  <link rel="shortcut icon" href="${esc(settings.teacher_image)}" />
+  <link rel="icon" type="image/jpeg" href="${PLATFORM_LOGO}" />
+  <link rel="shortcut icon" type="image/jpeg" href="${PLATFORM_LOGO}" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Aref+Ruqaa:wght@700&display=swap" />
   <style>
     :root {
@@ -1059,6 +1064,15 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
         linear-gradient(135deg, #f4f3ed 0%, #f9f8f2 48%, #eef1e8 100%);
       background-size: 140% 140%, 130% 130%, 100% 100%, 100% 100%;
       animation: daylightDrift 24s ease-in-out infinite alternate;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background: url("${PLATFORM_LOGO}") center 48% / min(760px, 82vw) auto no-repeat;
+      opacity: 0.035;
     }
     @keyframes daylightDrift {
       0% { background-position: 0% 20%, 100% 0%, 70% 80%, 0% 0%; }
@@ -1441,8 +1455,29 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       font-size: 0.78rem;
       line-height: 1.15;
       text-align: center;
-      padding: 5px;
+      padding: 0;
+      overflow: hidden;
     }
+    .brand-logo-badge img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .forum-question-text { color: var(--txt); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .forum-admin-reply { color: #c62828; white-space: pre-wrap; overflow-wrap: anywhere; }
+    body.dark .forum-admin-reply { color: #ff7777; }
+    .forum-sender-tag { font-size: 0.74rem; font-weight: 900; }
+    .forum-student-tag { color: var(--accent); }
+    .forum-team-tag { color: #c62828; }
+    body.dark .forum-team-tag { color: #ff7777; }
+    .forum-post-card { border-radius: 20px; border: 1px solid var(--bdr); background: var(--surface); padding: 18px; box-shadow: var(--shadow-sm); }
+    .forum-post-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding-bottom:10px; border-bottom:1px solid var(--bdr); }
+    .forum-question-text { margin:12px 0 !important; padding:13px 15px; border-radius:14px; background:var(--surface-soft); line-height:1.9; }
+    .forum-reply-panel { margin-top:12px; padding:13px 15px; border-radius:14px; background:var(--surface-soft); border-right:4px solid #c62828; }
+    .forum-reply-form { align-items:center; padding-top:10px; border-top:1px solid var(--bdr); }
+    .forum-reply-form input[type="file"] { display:none !important; }
+    .forum-attachment-picker { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:42px; padding:8px 13px; border:1px solid var(--bdr); border-radius:12px; background:var(--surface-soft); color:var(--txt); cursor:pointer; font-weight:800; font-size:.82rem; }
+    .forum-attachment-picker:hover { border-color:var(--accent); background:var(--surface); }
+    .forum-attachment-preview { display:none; align-items:center; gap:8px; flex-wrap:wrap; width:100%; padding:10px; border-radius:12px; background:var(--surface-soft); }
+    .forum-attachment-preview.visible { display:flex; }
+    .forum-attachment-preview audio { width:min(100%, 440px); }
+    .forum-recording-status { color:var(--muted); font-size:.78rem; font-weight:800; }
     .brand-thuluth-name {
       font-family: "DecoType Thuluth", "Thuluth", "Aref Ruqaa", "Traditional Arabic", serif;
       font-size: 1.28rem;
@@ -3376,7 +3411,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
   <div class="page-layer">
     <header class="topbar">
       <div class="brand-box">
-        <div class="brand-logo-badge">${PLATFORM_NAME}</div>
+        <div class="brand-logo-badge"><img src="${PLATFORM_LOGO}" alt="شعار ${PLATFORM_NAME}" /></div>
         <div>
           <div class="brand-thuluth-name" style="font-weight:900; color:var(--accent);">${PLATFORM_NAME}</div>
           <div class="muted" style="font-size:0.78rem; font-weight:700;">اللغة العربية للثانوية الأزهرية (خبرة 30 عاماً)</div>
@@ -3498,8 +3533,116 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
         const imageField = form.querySelector('input[name="reply_image_url"], input[name="image_url"]');
         const audioField = form.querySelector('input[name="reply_audio_url"], input[name="audio_url"]');
         const recordButton = form.querySelector(".forum-reply-record");
+        const submitButton = form.querySelector('button[type="submit"]');
+        const imageRemoveField = form.querySelector('input[name="remove_reply_image"]');
+        const audioRemoveField = form.querySelector('input[name="remove_reply_audio"]');
         let recorder = null;
         let recordingChunks = [];
+
+        function addPicker(input, labelText) {
+          if (!input) return null;
+          input.style.display = "none";
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "forum-attachment-picker";
+          button.textContent = labelText;
+          button.addEventListener("click", function () { input.click(); });
+          input.parentNode.insertBefore(button, input);
+          return button;
+        }
+
+        const imagePicker = addPicker(imageInput, "🖼️ اختيار صورة");
+        const audioPicker = addPicker(audioInput, "🎵 اختيار ملف صوتي");
+        const preview = document.createElement("div");
+        preview.className = "forum-attachment-preview";
+        const imagePreview = document.createElement("img");
+        imagePreview.className = "ticket-img-thumb";
+        imagePreview.alt = "معاينة الصورة المرفقة";
+        imagePreview.style.display = "none";
+        const audioPreview = document.createElement("audio");
+        audioPreview.controls = true;
+        audioPreview.style.display = "none";
+        const previewStatus = document.createElement("span");
+        previewStatus.className = "forum-recording-status";
+        const removePendingButton = document.createElement("button");
+        removePendingButton.type = "button";
+        removePendingButton.className = "btn btn-red btn-sm";
+        removePendingButton.textContent = "إزالة المرفق";
+        preview.append(imagePreview, audioPreview, previewStatus, removePendingButton);
+        if (submitButton) form.insertBefore(preview, submitButton);
+        else form.appendChild(preview);
+
+        function showPreview(kind, source, message) {
+          preview.classList.add("visible");
+          removePendingButton.style.display = "";
+          if (kind === "image") {
+            imagePreview.src = source;
+            imagePreview.style.display = "block";
+            audioPreview.style.display = "none";
+          } else {
+            audioPreview.src = source;
+            audioPreview.style.display = "block";
+            imagePreview.style.display = "none";
+          }
+          previewStatus.textContent = message;
+        }
+
+        function clearPreview() {
+          preview.classList.remove("visible");
+          imagePreview.removeAttribute("src");
+          audioPreview.removeAttribute("src");
+          imagePreview.style.display = "none";
+          audioPreview.style.display = "none";
+          previewStatus.textContent = "";
+        }
+
+        const removeCurrentAudioButton = form.dataset.hasAudio === "true"
+          ? document.createElement("button")
+          : null;
+        if (removeCurrentAudioButton) {
+          removeCurrentAudioButton.type = "button";
+          removeCurrentAudioButton.className = "btn btn-red btn-sm";
+          removeCurrentAudioButton.textContent = "حذف التسجيل الحالي";
+          form.insertBefore(removeCurrentAudioButton, preview);
+          removeCurrentAudioButton.addEventListener("click", function () {
+            if (audioField) audioField.value = "";
+            if (audioRemoveField) audioRemoveField.value = "yes";
+            if (audioInput) audioInput.value = "";
+            clearPreview();
+            preview.classList.add("visible");
+            previewStatus.textContent = "سيُحذف التسجيل الحالي عند حفظ الرد.";
+            removePendingButton.style.display = "none";
+          });
+        }
+        const removeCurrentImageButton = form.dataset.hasImage === "true"
+          ? document.createElement("button")
+          : null;
+        if (removeCurrentImageButton) {
+          removeCurrentImageButton.type = "button";
+          removeCurrentImageButton.className = "btn btn-red btn-sm";
+          removeCurrentImageButton.textContent = "حذف الصورة الحالية";
+          form.insertBefore(removeCurrentImageButton, preview);
+          removeCurrentImageButton.addEventListener("click", function () {
+            if (imageField) imageField.value = "";
+            if (imageRemoveField) imageRemoveField.value = "yes";
+            if (imageInput) imageInput.value = "";
+            clearPreview();
+            preview.classList.add("visible");
+            previewStatus.textContent = "ستُحذف الصورة الحالية عند حفظ الرد.";
+            removePendingButton.style.display = "none";
+          });
+        }
+
+        removePendingButton.addEventListener("click", function () {
+          if (imageField) imageField.value = "";
+          if (audioField) audioField.value = "";
+          if (imageInput) imageInput.value = "";
+          if (audioInput) audioInput.value = "";
+          if (imageRemoveField) imageRemoveField.value = "";
+          if (audioRemoveField) audioRemoveField.value = "";
+          removePendingButton.style.display = "";
+          clearPreview();
+        });
 
         imageInput?.addEventListener("change", function () {
           const file = imageInput.files && imageInput.files[0];
@@ -3511,7 +3654,10 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
           }
           const reader = new FileReader();
           reader.onload = function () {
-            if (imageField) imageField.value = String(reader.result || "");
+            const result = String(reader.result || "");
+            if (imageField) imageField.value = result;
+            if (imageRemoveField) imageRemoveField.value = "";
+            showPreview("image", result, "الصورة جاهزة للإرسال مع الرد.");
           };
           reader.readAsDataURL(file);
         });
@@ -3531,16 +3677,25 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
           }
           const reader = new FileReader();
           reader.onload = function () {
-            if (audioField) audioField.value = String(reader.result || "");
-            if (recordButton) recordButton.textContent = "✓ تم إرفاق الصوت";
+            const result = String(reader.result || "");
+            if (audioField) audioField.value = result;
+            if (audioRemoveField) audioRemoveField.value = "";
+            showPreview("audio", result, "ملف الصوت جاهز للإرسال مع الرد.");
           };
           reader.readAsDataURL(file);
         });
 
         recordButton?.addEventListener("click", async function () {
           if (recorder && recorder.state === "recording") {
-            recorder.stop();
-            recordButton.textContent = "🎙️ تسجيل صوت";
+            recorder.pause();
+            recordButton.textContent = "▶️ كمل التسجيل";
+            previewStatus.textContent = "التسجيل متوقف مؤقتاً؛ اضغط «كمل التسجيل» أو أوقفه للمعاينة.";
+            return;
+          }
+          if (recorder && recorder.state === "paused") {
+            recorder.resume();
+            recordButton.textContent = "⏸ إيقاف مؤقت";
+            previewStatus.textContent = "جارٍ تسجيل الرد الصوتي...";
             return;
           }
           if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
@@ -3563,23 +3718,66 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
             recorder.addEventListener("stop", function () {
               stream.getTracks().forEach(function (track) { track.stop(); });
               const audioBlob = new Blob(recordingChunks, { type: recorder.mimeType || "audio/webm" });
+              if (recordButton) recordButton.textContent = "🎙️ تسجيل بديل";
               if (audioBlob.size > 650 * 1024) {
                 alert("حجم التسجيل تجاوز الحد المسموح. سجّل مقطعاً أقصر.");
                 return;
               }
               const reader = new FileReader();
               reader.onload = function () {
-                if (audioField) audioField.value = String(reader.result || "");
-                recordButton.textContent = "✓ تم تسجيل الصوت";
+                const result = String(reader.result || "");
+                if (audioField) audioField.value = result;
+                if (audioRemoveField) audioRemoveField.value = "";
+                showPreview("audio", result, "التسجيل جاهز للإرسال مع الرد.");
               };
               reader.readAsDataURL(audioBlob);
             });
             recorder.start();
-            recordButton.textContent = "⏹ إيقاف التسجيل";
+            recordButton.textContent = "⏸ إيقاف مؤقت";
+            let stopButton = form.querySelector(".forum-reply-stop-record");
+            if (!stopButton) {
+              stopButton = document.createElement("button");
+              stopButton.type = "button";
+              stopButton.className = "btn btn-red btn-sm forum-reply-stop-record";
+              stopButton.textContent = "⏹ إنهاء ومعاينة";
+              form.insertBefore(stopButton, recordButton.nextSibling);
+              stopButton.addEventListener("click", function () {
+                if (recorder && recorder.state !== "inactive") recorder.stop();
+                stopButton.remove();
+              });
+            }
+            showPreview("audio", "", "جارٍ تسجيل الرد الصوتي...");
+            audioPreview.style.display = "none";
           } catch (error) {
             alert("تعذر بدء التسجيل. تأكد من السماح باستخدام الميكروفون.");
           }
         });
+
+        imagePicker?.setAttribute("aria-label", "اختيار صورة وإظهار معاينتها قبل الإرسال");
+        audioPicker?.setAttribute("aria-label", "اختيار ملف صوتي وإظهار معاينته قبل الإرسال");
+        form.addEventListener("submit", function (event) {
+          if (recorder && recorder.state !== "inactive") {
+            event.preventDefault();
+            alert("أنه التسجيل الصوتي أولاً حتى تسمع المعاينة قبل الإرسال.");
+          }
+        });
+      });
+    })();
+
+    (function setupStyledFilePickers() {
+      document.querySelectorAll('input[type="file"]').forEach(function (input) {
+        if (input.style.display === "none" || input.closest(".forum-reply-form")) return;
+        input.style.display = "none";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "forum-attachment-picker";
+        button.textContent = input.accept && input.accept.includes("image")
+          ? "🖼️ اختيار صورة"
+          : input.accept && input.accept.includes("audio")
+            ? "🎵 اختيار تسجيل"
+            : "📎 اختيار ملف";
+        button.addEventListener("click", function () { input.click(); });
+        input.parentNode.insertBefore(button, input);
       });
     })();
 
@@ -4856,6 +5054,9 @@ function renderStudentDash(settings, student, state) {
   const allForumPosts = (state.forumPosts || []).slice().sort((a, b) =>
     String(b.created_at || "").localeCompare(String(a.created_at || ""))
   );
+  const myRecitationResults = (state.recitationResults || []).slice().sort((a, b) =>
+    String(b.updated_at || "").localeCompare(String(a.updated_at || ""))
+  );
 
   const solvedExamIds = new Set(mySubmissions.map(s => String(s.exam_id)));
 
@@ -5352,21 +5553,22 @@ function buildPlayerFromUrl(videoUrl, lectureId = "") {
 
   const forumBranchPosts = allForumPosts.filter(p => String(p.branch || "") === String(forumBranchParam));
   const forumPostsHtml = forumBranchPosts.map(p => `
-    <div class="row" style="display:block;">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+    <div class="row forum-post-card" style="display:block;">
+      <div class="forum-post-head">
         <div>
+          <span class="forum-sender-tag forum-student-tag">سؤال طالب</span>
           <span class="pill pill-ok">${esc(p.branch)}</span>
           <strong style="margin-right:6px;">${esc(p.student_name || "طالب")}</strong>
           <span class="muted" style="font-size:0.8rem;">(${esc(p.student_grade || "")})</span>
         </div>
         <span class="muted" style="font-size:0.78rem;">${esc((p.created_at || "").slice(0, 16).replace("T", " "))}</span>
       </div>
-      <p style="margin:8px 0; font-size:0.92rem; font-weight:700;">${esc(p.message || "")}</p>
+      <p class="forum-question-text" style="margin:8px 0; font-size:0.92rem; font-weight:700;">${esc(p.message || "")}</p>
       ${p.image_url ? `<img class="ticket-img-thumb" src="${esc(p.image_url)}" alt="صورة المنتدى" onerror="this.style.display='none';" />` : ""}
       ${p.reply || p.reply_image_url || p.reply_audio_url
-        ? `<div class="row" style="display:block; margin-top:12px; background:#f0f5fb; border:0;">
-            <div style="font-weight:900; margin-bottom:8px;">${esc(p.replied_by || "مساعد الطلاب")}</div>
-            ${p.reply ? `<div style="white-space:pre-wrap;">${esc(p.reply)}</div>` : ""}
+        ? `<div class="forum-reply-panel">
+            <div class="forum-sender-tag forum-team-tag" style="margin-bottom:8px;">رد ${esc(p.replied_by || "تيم الإدارة")}</div>
+            ${p.reply ? `<div class="forum-admin-reply">${esc(p.reply)}</div>` : ""}
             ${p.reply_image_url ? `<img class="ticket-img-thumb" src="${esc(p.reply_image_url)}" alt="صورة رد المساعد" />` : ""}
             ${p.reply_audio_url ? `<audio class="student-listen-only" controls controlsList="nodownload noplaybackrate" disablePictureInPicture preload="none" src="${esc(p.reply_audio_url)}" oncontextmenu="return false" style="display:block; width:min(100%,520px); margin-top:8px;"></audio>` : ""}
           </div>`
@@ -5697,11 +5899,22 @@ function buildPlayerFromUrl(videoUrl, lectureId = "") {
   } else if (section === "solve-exam") {
     mainContentHtml = solveExamHtml;
   } else if (section === "results") {
+    const recitationResultsHtml = myRecitationResults.map(result => `
+      <div class="row">
+        <div>
+          <span class="forum-sender-tag forum-team-tag">تسميع الحصة</span>
+          <strong>${esc(result.lecture_title || "الحصة")}</strong>
+          <div class="muted" style="font-size:.82rem;">${esc(result.student_grade || student.grade || "")} • ${esc((result.updated_at || "").slice(0, 10))}</div>
+        </div>
+        <strong class="pill pill-ok" style="font-size:1.05rem;">${esc(result.score || "")}</strong>
+      </div>
+    `).join("") || `<p class="muted">لا توجد درجات تسميع مسجلة لحسابك حتى الآن.</p>`;
     mainContentHtml = `
       <div style="margin-bottom:12px;">
         <h2 style="font-weight:900;">نتائجي</h2>
-        <p class="muted" style="font-size:0.88rem;">هنا تجد نسبتك المئوية وعدد أخطائك والإجابة الصحيحة لكل سؤال أخطأت فيه.</p>
+        <p class="muted" style="font-size:0.88rem;">تابع نتائج امتحاناتك وتسميع كل حصة من هنا.</p>
       </div>
+      <div class="card"><h3 style="font-weight:900;margin-bottom:8px;">تسميع الحصص</h3>${recitationResultsHtml}</div>
       ${resultsHtml}
     `;
   } else if (section === "account") {
@@ -5748,7 +5961,7 @@ function buildPlayerFromUrl(videoUrl, lectureId = "") {
   </script>`;
 }
 
-function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, supportThreads, codes, teamSection, error, notice) {
+function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, supportThreads, codes, recitationResults, teamSection, error, notice) {
   if (!teamSession) {
     return `
     <div class="card" style="max-width:520px; margin:28px auto;">
@@ -5766,26 +5979,25 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
     </div>`;
   }
 
-  const activeTab = teamSection === "absence"
-    ? "absence"
-    : teamSection === "support"
-      ? "support"
-      : teamSection === "codes" && teamSession.can_generate_codes
-        ? "codes"
-      : teamSection === "student_edit" && teamSession.can_edit_students
-      ? "student_edit"
-      : "forum";
   const teamNavigation = [
-    { key: "forum", label: "المنتدى", icon: "forum", href: "/team?section=forum" },
-    { key: "support", label: "الدعم الفني", icon: "support", href: "/team?section=support" },
-    { key: "absence", label: "الغياب", icon: "absence", href: "/team?section=absence" },
+    ...(teamSession.can_forum ? [{ key: "forum", label: "المنتدى", icon: "forum", href: "/team?section=forum" }] : []),
+    ...(teamSession.can_support ? [{ key: "support", label: "الدعم الفني", icon: "support", href: "/team?section=support" }] : []),
+    ...(teamSession.can_attendance ? [{ key: "absence", label: "الغياب", icon: "absence", href: "/team?section=absence" }] : []),
+    ...(teamSession.can_manage_results ? [{ key: "results", label: "التسميع والنتائج", icon: "ranking", href: "/team?section=results" }] : []),
     ...(teamSession.can_edit_students ? [{ key: "student_edit", label: "تعديل بيانات الطلاب", icon: "edit", href: "/team?section=student_edit" }] : []),
     ...(teamSession.can_generate_codes ? [{ key: "codes", label: "الأكواد", icon: "codes", href: "/team?section=codes" }] : [])
   ];
+  if (!teamNavigation.length) {
+    return `<div class="card" style="max-width:620px;margin:28px auto;"><h2 style="font-weight:900;">لا توجد صلاحيات مفعّلة</h2><p class="muted" style="margin-top:8px;">اطلب من الأدمن تفعيل الصلاحيات المطلوبة لحسابك.</p><a class="btn btn-red" href="/logout" style="margin-top:14px;">تسجيل الخروج</a></div>`;
+  }
+  const activeTab = teamNavigation.some(item => item.key === teamSection)
+    ? teamSection
+    : teamNavigation[0].key;
   const currentTeamSection = {
     forum: { title: "رسائل المنتدى", description: "تابع أسئلة الطلاب ومشاركاتهم، وأرسل الردود من مكان واحد." },
     support: { title: "الدعم الفني", description: "تابع محادثات الدعم والرسائل التي تنتظر رد فريقك." },
     absence: { title: "متابعة الحضور", description: "سجّل حضور طلاب السنتر وتابع المحاضرات المرتبطة." },
+    results: { title: "التسميع والنتائج", description: "سجّل تقدير كل طالب لكل حصة بكوده، وتابع سجل النتائج." },
     student_edit: { title: "بيانات الطلاب", description: "حدّث بيانات الطلاب ضمن الصلاحيات الممنوحة لك." },
     codes: { title: "أكواد الطلبة", description: "أنشئ الأكواد المسموح بها وتابع حالتها من لوحة التيم." }
   }[activeTab];
@@ -5832,9 +6044,10 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
   }));
 
   const postsHtml = sortedPosts.map(p => `
-    <div class="row" style="display:block;">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+    <div class="row forum-post-card" style="display:block;">
+      <div class="forum-post-head">
         <div>
+          <span class="forum-sender-tag forum-student-tag">رسالة طالب</span>
           <span class="pill pill-ok">${esc(p.branch || "فرع")}</span>
           <strong style="margin-right:6px;">الطالب: ${esc(p.student_name || "")}</strong>
           <span class="pill pill-warn">هاتف: ${esc(p.student_phone || "-")}</span>
@@ -5848,23 +6061,25 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
           </form>
         </div>
       </div>
-      <p style="margin:8px 0; font-size:0.92rem; font-weight:700;">${esc(p.message || "")}</p>
+      <p class="forum-question-text" style="margin:8px 0; font-size:0.92rem; font-weight:700;">${esc(p.message || "")}</p>
       ${p.image_url ? `<img class="ticket-img-thumb" src="${esc(p.image_url)}" alt="صورة المنتدى" onerror="this.style.display='none';" />` : ""}
       ${p.reply || p.reply_image_url || p.reply_audio_url ? `
-        <div class="team-last-reply">
-          <strong>آخر رد تم إرساله للطالب • ${esc(p.replied_by || "فريق الدعم")}</strong>
-          ${p.reply ? `<div style="white-space:pre-wrap;margin-top:5px;">${esc(p.reply)}</div>` : ""}
+        <div class="team-last-reply forum-reply-panel">
+          <strong class="forum-sender-tag forum-team-tag">رد التيم • ${esc(p.replied_by || "فريق الدعم")}</strong>
+          ${p.reply ? `<div class="forum-admin-reply" style="margin-top:5px;">${esc(p.reply)}</div>` : ""}
           ${p.reply_image_url ? `<img class="ticket-img-thumb" src="${esc(p.reply_image_url)}" alt="الصورة المرسلة في الرد" />` : ""}
           ${p.reply_audio_url ? `<audio controls controlsList="nodownload" preload="none" src="${esc(p.reply_audio_url)}" style="display:block;width:min(100%,520px);margin-top:8px;"></audio>` : ""}
         </div>
       ` : ""}
-      <form method="post" action="/team/reply-forum" class="forum-reply-form" style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+      <form method="post" action="/team/reply-forum" class="forum-reply-form" data-has-audio="${Boolean(p.reply_audio_url)}" data-has-image="${Boolean(p.reply_image_url)}" style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
         <input type="hidden" name="post_id" value="${esc(p.id)}" />
         <input type="hidden" name="reply_image_url" />
         <input type="hidden" name="reply_audio_url" />
+        <input type="hidden" name="remove_reply_image" value="" />
+        <input type="hidden" name="remove_reply_audio" value="" />
         <input type="text" name="reply" value="${esc(p.reply || "")}" placeholder="اكتب ردك في المنتدى باسم ${esc(actorLabel)}..." style="flex:1; min-width:220px;" />
         <input type="file" class="forum-reply-image-file" accept="image/*" aria-label="إرفاق صورة" />
-        <button type="button" class="btn btn-out btn-sm forum-reply-record">🎙️ تسجيل صوت</button>
+        <button type="button" class="btn btn-out btn-sm forum-reply-record">🎙️ ابدأ التسجيل</button>
         <input type="file" class="forum-reply-audio-file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.webm,.mpeg,.mp4" aria-label="إرفاق ملف صوتي" />
         <button type="submit" class="btn btn-blue btn-sm">رد</button>
       </form>
@@ -5909,7 +6124,7 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
             <input type="hidden" name="audio_url" />
             <input type="text" name="reply_text" placeholder="اكتب رد الدعم الفني..." style="flex:1;min-width:220px;" />
             <input type="file" class="forum-reply-image-file" accept="image/*" aria-label="إرفاق صورة" />
-            <button type="button" class="btn btn-out btn-sm forum-reply-record">🎙️ تسجيل صوت</button>
+            <button type="button" class="btn btn-out btn-sm forum-reply-record">🎙️ ابدأ التسجيل</button>
             <input type="file" class="forum-reply-audio-file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.webm,.mpeg,.mp4" aria-label="إرفاق ملف صوتي" />
             <button type="submit" class="btn btn-blue btn-sm">إرسال الرد</button>
           </form>
@@ -6145,6 +6360,83 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
     </script>
   `;
 
+  const resultRowsHtml = (recitationResults || []).slice()
+    .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")))
+    .map(result => `
+      <div class="row">
+        <div>
+          <strong>${esc(result.student_name || "طالب")}</strong>
+          <span class="pill pill-ok">كود: ${esc(result.student_code || "-")}</span>
+          <span class="pill pill-warn">${esc(result.student_grade || "")}</span>
+          <div class="muted" style="font-size:.82rem;margin-top:3px;">${esc(result.lecture_title || "الحصة")} • ${esc(result.student_grade || "")}</div>
+        </div>
+        <strong class="pill pill-ok" style="font-size:1.05rem;">${esc(result.score || "")}</strong>
+      </div>
+    `).join("") || `<p class="muted">لم تُسجّل درجات تسميع بعد.</p>`;
+  const resultLecturePayload = allLectures.map(lecture => ({
+    id: String(lecture.id || ""),
+    title: String(lecture.title || ""),
+    branch: String(lecture.branch || ""),
+    grade: String(lecture.grade || "")
+  }));
+  const resultStudentPayload = centerStudents.map(st => ({
+    full_name: String(st.full_name || ""),
+    center_code: String(st.center_code || "").trim().toUpperCase(),
+    grade: String(st.grade || "")
+  }));
+  const recitationResultsHtml = `
+    <div class="card">
+      <h3 style="font-weight:900;margin-bottom:6px;">تسجيل تسميع طالب</h3>
+      <p class="muted" style="font-size:.86rem;margin-bottom:14px;">اختر الصف والحصة، اكتب كود الطالب، ثم اختر تقديره من A إلى F.</p>
+      <form method="post" action="/team/save-recitation-result" id="teamRecitationResultForm" class="grid2">
+        <div class="field"><label>الصف الدراسي *</label><select name="student_grade" id="teamResultGrade" required><option value="">اختر الصف أولاً</option>${GRADES.map(grade => `<option value="${esc(grade)}">${esc(grade)}</option>`).join("")}</select></div>
+        <div class="field"><label>الحصة *</label><select name="lecture_id" id="teamResultLecture" required></select></div>
+        <div class="field"><label>كود طالب السنتر *</label><input name="student_code" id="teamResultCode" required autocomplete="off" placeholder="MO12345678" /></div>
+        <div class="field"><label>درجة التسميع *</label><select name="score" required>${RECITATION_GRADES.map(grade => `<option value="${grade}">${grade}</option>`).join("")}</select></div>
+        <div id="teamResultLookup" class="row" style="display:none;grid-column:1/-1;"></div>
+        <button type="submit" class="btn btn-blue" style="grid-column:1/-1;">حفظ نتيجة الحصة</button>
+      </form>
+    </div>
+    <div class="card">
+      <h3 style="font-weight:900;margin-bottom:10px;">نتائج التسميع المسجلة</h3>
+      ${resultRowsHtml}
+    </div>
+    <script>
+      (function () {
+        const lectures = ${safeJsonForScript(resultLecturePayload)};
+        const students = ${safeJsonForScript(resultStudentPayload)};
+        const grade = document.getElementById("teamResultGrade");
+        const lecture = document.getElementById("teamResultLecture");
+        const code = document.getElementById("teamResultCode");
+        const lookup = document.getElementById("teamResultLookup");
+        function escapeHtml(value) {
+          return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        }
+        function refreshLectures() {
+          if (!grade.value) {
+            lecture.innerHTML = '<option value="">اختر الصف أولاً</option>';
+            return;
+          }
+          const matches = lectures.filter(item => !item.grade || item.grade === grade.value);
+          lecture.innerHTML = matches.length
+            ? matches.map(item => '<option value="' + escapeHtml(item.id) + '">' + escapeHtml(item.title) + ' — ' + escapeHtml(item.branch) + '</option>').join("")
+            : '<option value="">لا توجد حصص لهذا الصف</option>';
+        }
+        function lookupStudent() {
+          const normalized = String(code.value || "").trim().toUpperCase().replace(/^MO/, "");
+          lookup.style.display = normalized ? "flex" : "none";
+          const student = students.find(item => item.center_code.replace(/^MO/, "") === normalized);
+          lookup.innerHTML = student
+            ? '<div><strong>الطالب: ' + escapeHtml(student.full_name) + '</strong> — ' + escapeHtml(student.grade) + ' • ' + escapeHtml(student.center_code) + '</div>'
+            : (normalized ? '<div class="msg-err">لم يتم العثور على طالب سنتر بهذا الكود.</div>' : "");
+        }
+        grade.addEventListener("change", refreshLectures);
+        code.addEventListener("input", lookupStudent);
+        refreshLectures();
+      })();
+    </script>
+  `;
+
   return `
   <div class="card team-workspace">
     <div class="team-hero">
@@ -6188,7 +6480,7 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
     ${notice ? `<div class="msg-ok">${esc(notice)}</div>` : ""}
 
     <div class="team-section-content" aria-label="${esc(currentTeamSection.title)}">
-    ${activeTab === "codes" ? `<div class="card"><h3 style="font-weight:900; margin-bottom:10px;">أكواد الطلبة المنشأة</h3>${teamCodesHtml}</div>` : activeTab === "absence" ? absenceTabHtml : activeTab === "support" ? supportTabHtml : activeTab === "student_edit" ? studentEditHtml : `
+    ${activeTab === "codes" ? `<div class="card"><h3 style="font-weight:900; margin-bottom:10px;">أكواد الطلبة المنشأة</h3>${teamCodesHtml}</div>` : activeTab === "absence" ? absenceTabHtml : activeTab === "support" ? supportTabHtml : activeTab === "student_edit" ? studentEditHtml : activeTab === "results" ? recitationResultsHtml : `
       <h3 style="font-weight:900; margin-bottom:10px;">رسائل الطلاب في المنتدى</h3>
       ${postsHtml}
     `}
@@ -6261,7 +6553,7 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
       <p class="muted" style="font-size:0.86rem; margin-bottom:14px;">لوحة تحكم منصة ${PLATFORM_NAME} (الأدمن).</p>
       ${error ? `<div class="msg-err">${esc(error)}</div>` : ""}
       <form method="post" action="/admin/login" autocomplete="off">
-        <div class="field"><label>البريد الإلكتروني</label><input name="email" type="email" required autocomplete="off" placeholder="mohmed@mr.com" /></div>
+        <div class="field"><label>اسم المستخدم</label><input name="username" type="text" required autocomplete="username" placeholder="اسم المستخدم" /></div>
         <div class="field"><label>كلمة المرور</label><input name="password" type="password" required autocomplete="new-password" placeholder="••••••••" /></div>
         <button type="submit" class="btn btn-blue" style="width:100%;">دخول الأدمن</button>
       </form>
@@ -6275,6 +6567,7 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
       items: [
         { section: "students", label: "طلاب المنصة", icon: "students", href: "/admin?section=students", description: "إدارة الحسابات والاشتراكات ومتابعة أداء الطلاب." },
         { section: "center_students", label: "طلاب السنتر", icon: "center", href: "/admin?section=center_students", description: "استعرض طلاب السنتر وبيانات اشتراكهم." },
+        { section: "center_results", label: "نتائج تسميع السنتر", icon: "ranking", href: "/admin?section=center_results", description: "راجع درجات التسميع المسجلة لكل طالب وحصة." },
         { section: "activate_center_lectures", label: "تفعيل المحاضرات", icon: "activate", href: "/admin?section=activate_center_lectures", description: "تحكم في إتاحة محاضرات السنتر للطلاب." },
         { section: "ranking", label: "ترتيب الطلاب", icon: "ranking", href: "/admin?section=ranking", description: "قارن الأداء والنتائج بين الطلاب." }
       ]
@@ -6310,6 +6603,9 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
   const allStudents = data.students || [];
   const allDiscounts = data.discounts || [];
   const allTeamMembers = data.teamMembers || [];
+  const allRecitationResults = (data.recitationResults || []).slice().sort((a, b) =>
+    String(b.updated_at || "").localeCompare(String(a.updated_at || ""))
+  );
   const allForumPosts = (data.forumPosts || []).slice().sort((a, b) =>
     String(b.created_at || "").localeCompare(String(a.created_at || ""))
   );
@@ -6346,8 +6642,12 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
           <input class="field" name="team_name" value="${esc(m.name)}" required aria-label="اسم عضو التيم" />
           <input class="field" name="team_phone" value="${esc(m.phone || "")}" required aria-label="رقم هاتف عضو التيم" />
           <input class="field" name="team_code" value="${esc(m.code || "")}" required aria-label="كود عضو التيم" />
-          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_edit_students" value="yes" ${m.can_edit_students ? "checked" : ""} style="width:auto;" /> السماح لهذا العضو بتعديل بيانات الطلاب</label>
-          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_generate_codes" value="yes" ${m.can_generate_codes ? "checked" : ""} style="width:auto;" /> السماح لهذا العضو بإنشاء أكواد الطلبة وعرضها</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_forum" value="yes" ${m.can_forum !== false ? "checked" : ""} style="width:auto;" /> المنتدى: عرض الأسئلة والرد عليها وحذفها</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_support" value="yes" ${m.can_support !== false ? "checked" : ""} style="width:auto;" /> الدعم الفني: عرض المحادثات والرد عليها</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_attendance" value="yes" ${m.can_attendance !== false ? "checked" : ""} style="width:auto;" /> الحضور: تسجيل الغياب وفتح المحاضرات</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_manage_results" value="yes" ${m.can_manage_results !== false ? "checked" : ""} style="width:auto;" /> النتائج: تسجيل درجات التسميع من A إلى F</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_edit_students" value="yes" ${m.can_edit_students ? "checked" : ""} style="width:auto;" /> الطلاب: تعديل بيانات الطلاب</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_generate_codes" value="yes" ${m.can_generate_codes ? "checked" : ""} style="width:auto;" /> الأكواد: إنشاء أكواد الطلبة وعرضها</label>
           <button type="submit" class="btn btn-blue btn-sm" style="grid-column:1/-1;">حفظ تعديل التيم</button>
         </form>
         <form method="post" action="/admin/delete-team" style="margin:0;">
@@ -6425,9 +6725,10 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
   }).join("") || `<p class="muted">لا توجد واجبات أو اختبارات منشورة بعد.</p>`;
 
   const adminForumRows = allForumPosts.map(p => `
-    <div class="row" style="display:block;">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+    <div class="row forum-post-card" style="display:block;">
+      <div class="forum-post-head">
         <div>
+          <span class="forum-sender-tag forum-student-tag">رسالة طالب</span>
           <span class="pill pill-ok">${esc(p.branch || "فرع")}</span>
           <strong style="margin-right:6px;">الطالب: ${esc(p.student_name || "")}</strong>
           <span class="pill pill-warn">هاتف: ${esc(p.student_phone || "")}</span>
@@ -6441,23 +6742,25 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
           </form>
         </div>
       </div>
-      <p style="margin:8px 0; font-size:0.9rem;">${esc(p.message || "")}</p>
+      <p class="forum-question-text" style="margin:8px 0; font-size:0.9rem;">${esc(p.message || "")}</p>
       ${p.image_url ? `<img class="ticket-img-thumb" src="${esc(p.image_url)}" alt="صورة المنتدى" onerror="this.style.display='none';" />` : ""}
       ${p.reply || p.reply_image_url || p.reply_audio_url ? `
-        <div class="team-last-reply">
-          <strong>آخر رد تم إرساله للطالب • ${esc(p.replied_by || "الأدمن")}</strong>
-          ${p.reply ? `<div style="white-space:pre-wrap;margin-top:5px;">${esc(p.reply)}</div>` : ""}
+        <div class="team-last-reply forum-reply-panel">
+          <strong class="forum-sender-tag forum-team-tag">رد الأدمن/التيم • ${esc(p.replied_by || "الأدمن")}</strong>
+          ${p.reply ? `<div class="forum-admin-reply" style="margin-top:5px;">${esc(p.reply)}</div>` : ""}
           ${p.reply_image_url ? `<img class="ticket-img-thumb" src="${esc(p.reply_image_url)}" alt="الصورة المرسلة في الرد" />` : ""}
           ${p.reply_audio_url ? `<audio controls controlsList="nodownload" preload="none" src="${esc(p.reply_audio_url)}" style="display:block;width:min(100%,520px);margin-top:8px;"></audio>` : ""}
         </div>
       ` : ""}
-      <form method="post" action="/admin/reply-forum" class="forum-reply-form" style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+      <form method="post" action="/admin/reply-forum" class="forum-reply-form" data-has-audio="${Boolean(p.reply_audio_url)}" data-has-image="${Boolean(p.reply_image_url)}" style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
         <input type="hidden" name="post_id" value="${esc(p.id)}" />
         <input type="hidden" name="reply_image_url" />
         <input type="hidden" name="reply_audio_url" />
+        <input type="hidden" name="remove_reply_image" value="" />
+        <input type="hidden" name="remove_reply_audio" value="" />
         <input type="text" name="reply" value="${esc(p.reply || "")}" placeholder="اكتب ردك في المنتدى..." style="flex:1; min-width:220px;" />
         <input type="file" class="forum-reply-image-file" accept="image/*" aria-label="إرفاق صورة" />
-        <button type="button" class="btn btn-out btn-sm forum-reply-record">🎙️ تسجيل صوت</button>
+        <button type="button" class="btn btn-out btn-sm forum-reply-record">🎙️ ابدأ التسجيل</button>
         <input type="file" class="forum-reply-audio-file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.webm,.mpeg,.mp4" aria-label="إرفاق ملف صوتي" />
         <button type="submit" class="btn btn-blue btn-sm">رد</button>
       </form>
@@ -6493,7 +6796,7 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
           <input type="hidden" name="audio_url" />
           <input type="text" name="reply_text" placeholder="اكتب رد الدعم الفني هنا..." style="flex:1; min-width:220px;" />
           <input type="file" class="forum-reply-image-file" accept="image/*" aria-label="إرفاق صورة" />
-          <button type="button" class="btn btn-out btn-sm forum-reply-record">🎙️ تسجيل صوت</button>
+          <button type="button" class="btn btn-out btn-sm forum-reply-record">🎙️ ابدأ التسجيل</button>
           <input type="file" class="forum-reply-audio-file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.webm,.mpeg,.mp4" aria-label="إرفاق ملف صوتي" />
           <button type="submit" class="btn btn-blue btn-sm">إرسال الرد</button>
         </form>
@@ -6660,8 +6963,12 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
           <div class="field"><label>اسم عضو التيم *</label><input name="team_name" type="text" required placeholder="اكتب اسم عضو التيم..." /></div>
           <div class="field"><label>رقم الهاتف *</label><input name="team_phone" type="tel" required placeholder="01xxxxxxxxx" /></div>
           <div class="field"><label>كود التيم *</label><input name="team_code" type="text" required placeholder="اكتب الكود الخاص به..." /></div>
-          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_edit_students" value="yes" style="width:auto;" /> السماح له بتعديل بيانات الطلاب</label>
-          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_generate_codes" value="yes" style="width:auto;" /> السماح له بإنشاء أكواد الطلبة</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_forum" value="yes" checked style="width:auto;" /> المنتدى: عرض الأسئلة والرد عليها وحذفها</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_support" value="yes" checked style="width:auto;" /> الدعم الفني: عرض المحادثات والرد عليها</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_attendance" value="yes" checked style="width:auto;" /> الحضور: تسجيل الغياب وفتح المحاضرات</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_manage_results" value="yes" checked style="width:auto;" /> النتائج: تسجيل درجات التسميع من A إلى F</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_edit_students" value="yes" style="width:auto;" /> الطلاب: تعديل بيانات الطلاب</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_generate_codes" value="yes" style="width:auto;" /> الأكواد: إنشاء أكواد الطلبة</label>
           <div style="grid-column:1/-1;"><button type="submit" class="btn btn-teal">حفظ وإضافة عضو التيم</button></div>
         </form>
         <div style="margin-top:16px;">${teamMemberRows}</div>
@@ -7407,6 +7714,29 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
         })();
       </script>
     `;
+  } else if (activeSec === "center_results") {
+    const centerPhoneSet = new Set(allStudents
+      .filter(st => Boolean(st.is_center_student || st.center_code))
+      .map(st => String(st.phone || "")));
+    const rows = allRecitationResults
+      .filter(result => centerPhoneSet.has(String(result.student_phone || "")))
+      .map(result => `
+        <div class="row">
+          <div>
+            <strong>${esc(result.student_name || "طالب")}</strong>
+            <span class="pill pill-ok">كود: ${esc(result.student_code || "-")}</span>
+            <div class="muted" style="font-size:.82rem;margin-top:3px;">${esc(result.student_grade || "")} • ${esc(result.lecture_title || "الحصة")} • ${esc(result.updated_by || "التيم")}</div>
+          </div>
+          <div style="text-align:center;"><strong class="pill pill-ok" style="font-size:1.05rem;">${esc(result.score || "")}</strong><div class="muted" style="font-size:.74rem;margin-top:4px;">${esc((result.updated_at || "").slice(0, 10))}</div></div>
+        </div>
+      `).join("");
+    sectionHtml = `
+      <div class="card">
+        <h3 style="font-weight:900;margin-bottom:6px;">نتائج تسميع طلاب السنتر</h3>
+        <p class="muted" style="font-size:.85rem;margin-bottom:12px;">الدرجات المسجلة لكل طالب وحصة. التعديل والتسجيل متاحان من صلاحيات التيم.</p>
+        ${rows || `<p class="muted">لا توجد نتائج تسميع مسجلة بعد.</p>`}
+      </div>
+    `;
   } else if (activeSec === "ranking") {
     const selectedGrade = data.rankingGrade || GRADES[0];
     const rankedStudents = allStudents
@@ -7448,7 +7778,7 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
         <h3 style="font-weight:900; margin-bottom:10px;">إعدادات المنصة وبيانات الأدمن في Firebase</h3>
         <form method="post" action="/admin/settings">
           <div class="grid2">
-            <div class="field"><label>بريد الأدمن (يوزر الدخول)</label><input name="admin_email" type="email" value="${esc(settings.admin_email)}" required /></div>
+            <div class="field"><label>اسم مستخدم الأدمن</label><input name="admin_email" type="text" value="${esc(settings.admin_email)}" required autocomplete="username" /></div>
             <div class="field"><label>كلمة مرور جديدة للأدمن (8 أحرف على الأقل، اتركها فارغة للإبقاء على الحالية)</label><input name="new_admin_password" type="password" minlength="8" placeholder="••••••••" /></div>
           </div>
           <div class="grid2">
@@ -7629,6 +7959,10 @@ async function handleRequest(req, env) {
       teamSession = teamSessionParsed;
       teamSession.can_edit_students = Boolean(memberDoc.can_edit_students);
       teamSession.can_generate_codes = Boolean(memberDoc.can_generate_codes);
+      teamSession.can_forum = memberDoc.can_forum !== false;
+      teamSession.can_support = memberDoc.can_support !== false;
+      teamSession.can_attendance = memberDoc.can_attendance !== false;
+      teamSession.can_manage_results = memberDoc.can_manage_results !== false;
     }
   }
 
@@ -7772,7 +8106,7 @@ async function handleRequest(req, env) {
       });
     }
     const [pendingForumRows, pendingSupportRows] = await Promise.all([
-      fsQuery(
+      (isAdminAuthed || teamSession?.can_forum) ? fsQuery(
         safeEnv,
         `SELECT id, data FROM docs
          WHERE col = 'forum_posts'
@@ -7781,15 +8115,15 @@ async function handleRequest(req, env) {
            AND COALESCE(json_extract(data, '$.reply_audio_url'), '') = ''
          ORDER BY json_extract(data, '$.created_at') DESC
          LIMIT 1`
-      ),
-      fsQuery(
+      ) : Promise.resolve([]),
+      (isAdminAuthed || teamSession?.can_support) ? fsQuery(
         safeEnv,
         `SELECT id, data FROM docs
          WHERE col = 'support_threads'
            AND json_extract(data, '$.messages[#-1].sender') = 'user'
          ORDER BY json_extract(data, '$.updated_at') DESC
          LIMIT 1`
-      )
+      ) : Promise.resolve([])
     ]);
     const latestPendingForum = pendingForumRows[0] || null;
     const pendingSupportThread = pendingSupportRows[0] || null;
@@ -8239,13 +8573,15 @@ async function handleRequest(req, env) {
     const teamSec = url.searchParams.get("section") || "forum";
     const notice = url.searchParams.get("notice") || "";
     const error = url.searchParams.get("error") || "";
-    const posts = teamSession ? await fsList(safeEnv, "forum_posts") : [];
-    const lectures = teamSession ? await fsList(safeEnv, "lectures") : [];
-    const students = teamSession ? await fsList(safeEnv, "students") : [];
-    const supportThreads = teamSession ? await fsList(safeEnv, "support_threads") : [];
+    const posts = teamSession?.can_forum ? await fsList(safeEnv, "forum_posts") : [];
+    const needsStudents = Boolean(teamSession && (teamSession.can_attendance || teamSession.can_edit_students || teamSession.can_manage_results));
+    const lectures = teamSession && (teamSession.can_attendance || teamSession.can_manage_results) ? await fsList(safeEnv, "lectures") : [];
+    const students = needsStudents ? await fsList(safeEnv, "students") : [];
+    const supportThreads = teamSession?.can_support ? await fsList(safeEnv, "support_threads") : [];
     const codes = teamSession?.can_generate_codes ? await fsList(safeEnv, "codes") : [];
+    const recitationResults = teamSession?.can_manage_results ? await fsList(safeEnv, "recitation_results") : [];
     return htmlRes(
-      renderLayout("بوابة تيم الأدمن", settings, student, isStaff, renderTeamStandalonePage(teamSession, posts, lectures, students, supportThreads, codes, teamSec, error, notice), {
+      renderLayout("بوابة تيم الأدمن", settings, student, isStaff, renderTeamStandalonePage(teamSession, posts, lectures, students, supportThreads, codes, recitationResults, teamSec, error, notice), {
         showLandingAdminAvatar: false,
         showSupportWidget: false
       })
@@ -8338,13 +8674,15 @@ async function handleRequest(req, env) {
   }
 
   if (path === "/team/reply-forum" && req.method === "POST") {
-    if (!teamSession) return redirectRes("/team");
+    if (!teamSession?.can_forum) return redirectRes("/team");
     let fd;
     try { fd = await req.formData(); } catch { return redirectRes("/team?error=" + encodeURIComponent("تعذر قراءة الرد.")); }
     const postId = String(fd.get("post_id") || "");
     const reply = String(fd.get("reply") || "").trim();
     const replyImage = String(fd.get("reply_image_url") || "").trim();
     const replyAudio = String(fd.get("reply_audio_url") || "").trim();
+    const removeReplyImage = String(fd.get("remove_reply_image") || "") === "yes";
+    const removeReplyAudio = String(fd.get("remove_reply_audio") || "") === "yes";
     if (replyImage && (!/^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(replyImage) || replyImage.length > 650_000)) {
       return redirectRes("/team?section=forum&error=" + encodeURIComponent("صورة الرد غير صالحة أو حجمها كبير."));
     }
@@ -8352,13 +8690,18 @@ async function handleRequest(req, env) {
       return redirectRes("/team?section=forum&error=" + encodeURIComponent("التسجيل الصوتي غير صالح أو حجمه كبير."));
     }
     const post = await fsGet(safeEnv, "forum_posts", postId);
-    if (post && (reply || replyImage || replyAudio)) {
+    if (!post) return redirectRes("/team?section=forum&error=" + encodeURIComponent("رسالة المنتدى غير موجودة."));
+    if (reply || replyImage || replyAudio || removeReplyImage || removeReplyAudio) {
       post.reply = reply;
+      if (removeReplyImage) post.reply_image_url = "";
+      if (removeReplyAudio) post.reply_audio_url = "";
       if (replyImage) post.reply_image_url = replyImage;
       if (replyAudio) post.reply_audio_url = replyAudio;
       post.replied_by = String(teamSession.team_name || "تيم الدعم");
       post.replied_at = new Date().toISOString();
-      await fsSet(safeEnv, "forum_posts", postId, post);
+      if (!await fsSet(safeEnv, "forum_posts", postId, post)) {
+        return redirectRes("/team?section=forum&error=" + encodeURIComponent("تعذر حفظ الرد أو المرفقات."));
+      }
     } else if (!reply && !replyImage && !replyAudio) {
       return redirectRes("/team?section=forum&error=" + encodeURIComponent("اكتب الرد أو أرفق صورة أو تسجيلاً صوتياً."));
     }
@@ -8394,7 +8737,7 @@ async function handleRequest(req, env) {
   }
 
   if (path === "/team/support-reply" && req.method === "POST") {
-    if (!teamSession) return redirectRes("/team");
+    if (!teamSession?.can_support) return redirectRes("/team");
     let fd;
     try { fd = await req.formData(); } catch { return redirectRes("/team?section=support&error=" + encodeURIComponent("تعذر قراءة رد الدعم.")); }
     const sid = String(fd.get("session_id") || "").trim();
@@ -8427,7 +8770,7 @@ async function handleRequest(req, env) {
   }
 
   if (path === "/team/delete-forum" && req.method === "POST") {
-    if (!teamSession) return redirectRes("/team");
+    if (!teamSession?.can_forum) return redirectRes("/team");
     let fd;
     try { fd = await req.formData(); } catch { return redirectRes("/team?error=" + encodeURIComponent("تعذر قراءة الطلب.")); }
     const postId = String(fd.get("post_id") || "");
@@ -8436,7 +8779,7 @@ async function handleRequest(req, env) {
   }
 
   if (path === "/team/confirm-absence-code" && req.method === "POST") {
-    if (!teamSession) return redirectRes("/team");
+    if (!teamSession?.can_attendance) return redirectRes("/team");
     let fd;
     try { fd = await req.formData(); } catch { return redirectRes("/team?section=absence&error=" + encodeURIComponent("تعذر قراءة البيانات.")); }
     const lecId = String(fd.get("lecture_id") || "").trim();
@@ -8451,6 +8794,19 @@ async function handleRequest(req, env) {
     if (!lec) {
       return redirectRes("/team?section=absence&error=" + encodeURIComponent("المحاضرة غير موجودة."));
     }
+    const allStudents = await fsList(safeEnv, "students");
+    const matchedStudent = allStudents.find(s =>
+      Boolean(s.is_center_student || s.center_code) &&
+      String(s.center_code || "").trim().toUpperCase() === normCode
+    );
+    if (!matchedStudent) {
+      return redirectRes("/team?section=absence&error=" + encodeURIComponent("كود طالب السنتر غير موجود."));
+    }
+    const selectedGrade = String(fd.get("grade") || "").trim();
+    if ((selectedGrade && String(matchedStudent.grade || "") !== selectedGrade) ||
+      (lec.grade && String(matchedStudent.grade || "") !== String(lec.grade))) {
+      return redirectRes("/team?section=absence&error=" + encodeURIComponent("الطالب أو الحصة لا يطابق الصف المختار."));
+    }
 
     const codes = Array.isArray(lec.attended_codes) ? lec.attended_codes.map(c => String(c || "").trim().toUpperCase()) : [];
     if (!codes.includes(normCode)) {
@@ -8458,25 +8814,69 @@ async function handleRequest(req, env) {
     }
     lec.requires_attendance = true;
     lec.attended_codes = codes;
-    await fsSet(safeEnv, "lectures", lecId, lec);
+    if (!await fsSet(safeEnv, "lectures", lecId, lec)) {
+      return redirectRes("/team?section=absence&error=" + encodeURIComponent("تعذر حفظ الحضور وفتح الحصة."));
+    }
 
-    const allSt = await fsList(safeEnv, "students");
-    const matchedStudent = allSt.find(s => String(s.center_code || "").trim().toUpperCase() === normCode);
-    if (matchedStudent) {
-      const unlockedList = Array.isArray(matchedStudent.unlocked_lectures) ? matchedStudent.unlocked_lectures.map(String) : [];
-      if (!unlockedList.includes(lecId)) unlockedList.push(lecId);
-      const lockedList = Array.isArray(matchedStudent.locked_lectures) ? matchedStudent.locked_lectures.map(String).filter(id => id !== lecId) : [];
-      matchedStudent.unlocked_lectures = unlockedList;
-      matchedStudent.locked_lectures = lockedList;
-      await fsSet(safeEnv, "students", matchedStudent.id, matchedStudent);
+    const unlockedList = Array.isArray(matchedStudent.unlocked_lectures) ? matchedStudent.unlocked_lectures.map(String) : [];
+    if (!unlockedList.includes(lecId)) unlockedList.push(lecId);
+    const lockedList = Array.isArray(matchedStudent.locked_lectures) ? matchedStudent.locked_lectures.map(String).filter(id => id !== lecId) : [];
+    matchedStudent.unlocked_lectures = unlockedList;
+    matchedStudent.locked_lectures = lockedList;
+    if (!await fsSet(safeEnv, "students", matchedStudent.id, matchedStudent)) {
+      return redirectRes("/team?section=absence&error=" + encodeURIComponent("تم تسجيل الحضور لكن تعذر تحديث ملف الطالب؛ أعد المحاولة."));
     }
 
     const stInfoText = matchedStudent ? ` (${matchedStudent.full_name})` : "";
     return redirectRes("/team?section=absence&notice=" + encodeURIComponent(`تم تأكيد الكود ${normCode}${stInfoText} وفتح المحاضرة له.`));
   }
 
+  if (path === "/team/save-recitation-result" && req.method === "POST") {
+    if (!teamSession?.can_manage_results) return redirectRes("/team");
+    let fd;
+    try { fd = await req.formData(); } catch { return redirectRes("/team?section=results&error=" + encodeURIComponent("تعذر قراءة بيانات النتيجة.")); }
+    const lectureId = String(fd.get("lecture_id") || "").trim();
+    const studentCode = normalizeMoCode(fd.get("student_code") || "");
+    const studentGrade = String(fd.get("student_grade") || "").trim();
+    const score = String(fd.get("score") || "").trim().toUpperCase();
+    if (!lectureId || !studentCode || !GRADES.includes(studentGrade) || !RECITATION_GRADES.includes(score)) {
+      return redirectRes("/team?section=results&error=" + encodeURIComponent("راجع الصف والحصة وكود الطالب والتقدير من A إلى F."));
+    }
+    const [lecture, students] = await Promise.all([
+      fsGet(safeEnv, "lectures", lectureId),
+      fsList(safeEnv, "students")
+    ]);
+    const matchedStudent = students.find(item =>
+      Boolean(item.is_center_student || item.center_code) &&
+      String(item.center_code || "").trim().toUpperCase() === studentCode
+    );
+    if (!lecture || !matchedStudent) {
+      return redirectRes("/team?section=results&error=" + encodeURIComponent("الحصة أو كود طالب السنتر غير موجود."));
+    }
+    if (String(matchedStudent.grade || "") !== studentGrade ||
+      (lecture.grade && String(lecture.grade) !== studentGrade)) {
+      return redirectRes("/team?section=results&error=" + encodeURIComponent("الطالب أو الحصة لا يطابق الصف المختار."));
+    }
+    const resultId = `${lectureId}_${normalizePhone(matchedStudent.phone)}`;
+    const saved = await fsSet(safeEnv, "recitation_results", resultId, {
+      student_phone: normalizePhone(matchedStudent.phone),
+      student_code: studentCode,
+      student_name: String(matchedStudent.full_name || ""),
+      student_grade: studentGrade,
+      lecture_id: lectureId,
+      lecture_title: String(lecture.title || ""),
+      score,
+      updated_by: String(teamSession.team_name || "التيم"),
+      updated_at: new Date().toISOString()
+    });
+    if (!saved) {
+      return redirectRes("/team?section=results&error=" + encodeURIComponent("تعذر حفظ نتيجة التسميع."));
+    }
+    return redirectRes("/team?section=results&notice=" + encodeURIComponent(`تم حفظ تقدير ${score} للطالب ${matchedStudent.full_name} في ${lecture.title}.`));
+  }
+
   if (path === "/team/revoke-student-lecture" && req.method === "POST") {
-    if (!teamSession) return redirectRes("/team");
+    if (!teamSession?.can_attendance) return redirectRes("/team");
     let fd;
     try { fd = await req.formData(); } catch { return redirectRes("/team?section=absence&error=" + encodeURIComponent("تعذر قراءة البيانات.")); }
     const phone = normalizePhone(fd.get("student_phone") || "");
@@ -8527,6 +8927,8 @@ async function handleRequest(req, env) {
       const watched = await fsList(safeEnv, "watched");
       const discounts = await fsList(safeEnv, "discounts");
       const forumPosts = await fsList(safeEnv, "forum_posts");
+      const recitationResults = (await fsList(safeEnv, "recitation_results"))
+        .filter(result => String(result.student_phone || "") === String(student.phone || ""));
 
       const myPosts = forumPosts.filter(p => String(p.student_phone || "") === String(student.phone || ""));
       const studentMetrics = computeStudentMetrics(student, lectures, exams, submissions, watched);
@@ -8566,7 +8968,7 @@ async function handleRequest(req, env) {
       const myDrafts = drafts.filter(d => String(d.student_phone || "") === String(student.phone || ""));
       const body = renderStudentDash(settings, student, {
         section, branch, forumBranch, lectureId, examId, error, notice,
-        lectures, exams, submissions, drafts: myDrafts, watched, discounts, forumPosts
+        lectures, exams, submissions, drafts: myDrafts, watched, discounts, forumPosts, recitationResults
       });
       return htmlRes(
         renderLayout("بوابة الطالب", settings, student, isStaff, body, {
@@ -8993,6 +9395,7 @@ async function handleRequest(req, env) {
       teamMembers: [],
       forumPosts: [],
       supportThreads: [],
+      recitationResults: [],
       rankingGrade: rankGrade,
       preselectLectureId
     };
@@ -9008,6 +9411,7 @@ async function handleRequest(req, env) {
         teamMembers: await fsList(safeEnv, "team_members"),
         forumPosts: await fsList(safeEnv, "forum_posts"),
         supportThreads: await fsList(safeEnv, "support_threads"),
+        recitationResults: await fsList(safeEnv, "recitation_results"),
         rankingGrade: rankGrade,
         preselectLectureId
       };
@@ -9024,7 +9428,7 @@ async function handleRequest(req, env) {
     const clientIp = req.headers.get("CF-Connecting-IP") || "unknown";
     let fd;
     try { fd = await req.formData(); } catch { return redirectRes("/admin?error=" + encodeURIComponent("تعذر قراءة بيانات الدخول.")); }
-    const emailInput = String(fd.get("email") || "").trim();
+    const emailInput = String(fd.get("username") || fd.get("email") || "").trim();
     const passInput = String(fd.get("password") || "");
     const ipKey = `admin-login:ip:${clientIp}`;
     const accountKey = `admin-login:email:${emailInput.toLowerCase()}`;
@@ -9150,6 +9554,10 @@ async function handleRequest(req, env) {
       name: teamName,
       phone: teamPhone,
       code: teamCode,
+      can_forum: String(fd.get("can_forum") || "") === "yes",
+      can_support: String(fd.get("can_support") || "") === "yes",
+      can_attendance: String(fd.get("can_attendance") || "") === "yes",
+      can_manage_results: String(fd.get("can_manage_results") || "") === "yes",
       can_edit_students: String(fd.get("can_edit_students") || "") === "yes",
       can_generate_codes: String(fd.get("can_generate_codes") || "") === "yes",
       active_session_id: "",
@@ -9175,6 +9583,10 @@ async function handleRequest(req, env) {
     member.name = teamName;
     member.phone = teamPhone;
     member.code = teamCode;
+    member.can_forum = String(fd.get("can_forum") || "") === "yes";
+    member.can_support = String(fd.get("can_support") || "") === "yes";
+    member.can_attendance = String(fd.get("can_attendance") || "") === "yes";
+    member.can_manage_results = String(fd.get("can_manage_results") || "") === "yes";
     member.can_edit_students = String(fd.get("can_edit_students") || "") === "yes";
     member.can_generate_codes = String(fd.get("can_generate_codes") || "") === "yes";
     member.active_session_id = "";
@@ -9229,22 +9641,28 @@ async function handleRequest(req, env) {
     const reply = String(fd.get("reply") || "").trim();
     const replyImage = String(fd.get("reply_image_url") || "").trim();
     const replyAudio = String(fd.get("reply_audio_url") || "").trim();
+    const removeReplyImage = String(fd.get("remove_reply_image") || "") === "yes";
+    const removeReplyAudio = String(fd.get("remove_reply_audio") || "") === "yes";
     if (replyImage && (!/^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(replyImage) || replyImage.length > 650_000)) {
       return redirectRes("/admin?section=forum&error=" + encodeURIComponent("صورة الرد غير صالحة أو حجمها كبير."));
     }
     if (replyAudio && (!/^data:audio\/[a-z0-9.+-]+(?:;[a-z0-9=.+_-]+)*;base64,[A-Za-z0-9+/=]+$/i.test(replyAudio) || replyAudio.length > 1_000_000)) {
       return redirectRes("/admin?section=forum&error=" + encodeURIComponent("التسجيل الصوتي غير صالح أو حجمه كبير."));
     }
-    const post = await fsGet(safeEnv, "forum_posts", postId);
-    if (post && (reply || replyImage || replyAudio)) {
-      post.reply = reply;
-      if (replyImage) post.reply_image_url = replyImage;
-      if (replyAudio) post.reply_audio_url = replyAudio;
-      post.replied_by = "الأدمن";
-      post.replied_at = new Date().toISOString();
-      await fsSet(safeEnv, "forum_posts", postId, post);
-    } else if (!reply && !replyImage && !replyAudio) {
+    if (!reply && !replyImage && !replyAudio && !removeReplyImage && !removeReplyAudio) {
       return redirectRes("/admin?section=forum&error=" + encodeURIComponent("اكتب الرد أو أرفق صورة أو تسجيلاً صوتياً."));
+    }
+    const post = await fsGet(safeEnv, "forum_posts", postId);
+    if (!post) return redirectRes("/admin?section=forum&error=" + encodeURIComponent("رسالة المنتدى غير موجودة."));
+    post.reply = reply;
+    if (removeReplyImage) post.reply_image_url = "";
+    if (removeReplyAudio) post.reply_audio_url = "";
+    if (replyImage) post.reply_image_url = replyImage;
+    if (replyAudio) post.reply_audio_url = replyAudio;
+    post.replied_by = "الأدمن";
+    post.replied_at = new Date().toISOString();
+    if (!await fsSet(safeEnv, "forum_posts", postId, post)) {
+      return redirectRes("/admin?section=forum&error=" + encodeURIComponent("تعذر حفظ الرد أو المرفقات."));
     }
     return redirectRes("/admin?section=forum&notice=" + encodeURIComponent("تم حفظ الرد في المنتدى."));
   }
@@ -9607,6 +10025,9 @@ async function handleRequest(req, env) {
     try { fd = await req.formData(); } catch { return redirectRes("/admin?section=settings&error=" + encodeURIComponent("تعذر قراءة الإعدادات.")); }
     const newAdminEmail = String(fd.get("admin_email") || settings.admin_email || DEFAULT_ADMIN_EMAIL).trim();
     const newAdminPass = String(fd.get("new_admin_password") || "").trim();
+    if (!newAdminEmail || newAdminEmail.length > 100) {
+      return redirectRes("/admin?section=settings&error=" + encodeURIComponent("اسم مستخدم الأدمن مطلوب ويجب ألا يتجاوز 100 حرف."));
+    }
     if (newAdminPass && newAdminPass.length < 8) {
       return redirectRes("/admin?section=settings&error=" + encodeURIComponent("كلمة مرور الأدمن يجب ألا تقل عن 8 أحرف."));
     }
@@ -9622,7 +10043,10 @@ async function handleRequest(req, env) {
 
     const updatedSettings = {
       admin_email: newAdminEmail,
-      admin_password_hash: newAdminPass ? (await hashPassword(newAdminPass)) : settings.admin_password_hash,
+      admin_password_hash: newAdminPass
+        ? (await hashPassword(newAdminPass))
+        : (settings.admin_password_hash || await hashPassword(settings.admin_password || env.ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD)),
+      admin_password: "",
       vodafone_number: String(fd.get("vodafone_number") || "").trim(),
       admin_whatsapp: String(fd.get("admin_whatsapp") || "").trim(),
       facebook_url: String(fd.get("facebook_url") || "").trim(),
@@ -9638,7 +10062,9 @@ async function handleRequest(req, env) {
       course_cards: courseCards
     };
 
-    await fsSet(safeEnv, "settings", "main", updatedSettings);
+    if (!await fsSet(safeEnv, "settings", "main", updatedSettings)) {
+      return redirectRes("/admin?section=settings&error=" + encodeURIComponent("تعذر حفظ الإعدادات. لم يتم تغيير بيانات دخول الأدمن."));
+    }
     return redirectRes("/admin?section=settings&notice=" + encodeURIComponent("تم حفظ الإعدادات بنجاح."));
   }
 
