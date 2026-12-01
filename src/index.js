@@ -35,6 +35,7 @@ const EGYPT_GOVERNORATES = [
 ];
 const TEACHER_MAIN_PHOTO = "https://www.mohammedyoussef2027.com/public/heroPhotos/teacher-photo.png";
 const DEFAULT_ADMIN_EMAIL = "mohmed@mr.com";
+const DEFAULT_ADMIN_PASSWORD = "2026";
 const PLATFORM_NAME = "منصة محمد يوسف";
 const SITE_ORIGIN = "https://mr-mohamed-yossif-arabic.manasa-moaz.workers.dev";
 const COURSE_PRICE_EGP = 500;
@@ -575,7 +576,7 @@ async function verifyAdminCredentials(env, settings, emailInput, passwordInput) 
 
   if (!allowedEmails.has(cleanEmail)) return false;
 
-  const validEnv = Boolean(env.ADMIN_PASSWORD && rawPass === String(env.ADMIN_PASSWORD));
+  const validEnv = rawPass === String(env.ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD);
   const validFirestorePlain = Boolean(settings.admin_password && rawPass === String(settings.admin_password));
   const validSavedHash = Boolean(settings.admin_password_hash && await verifyPassword(rawPass, settings.admin_password_hash));
 
