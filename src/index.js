@@ -920,7 +920,6 @@ function renderPrivacyStandalonePage() {
 }
 
 function renderLayout(title, settings, student, isStaff, bodyHtml, options = {}) {
-  const showAdminMenuButton = Boolean(options.showAdminMenuButton);
   const showSupportWidget = Boolean(
     student &&
     (options.showSupportWidget === true || (!isStaff && options.showSupportWidget !== false))
@@ -1633,8 +1632,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       50% { transform: translateY(-7px); }
     }
     body.dark .hero-teacher-frame,
-    body.dark .support-fab-btn,
-    body.dark .floating-admin-toggle {
+    body.dark .support-fab-btn {
       animation: softFloat 5.5s ease-in-out infinite;
     }
     @media (prefers-reduced-motion: reduce) {
@@ -1832,48 +1830,6 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     }
     textarea { min-height: 96px; resize: vertical; }
     input[type="radio"], input[type="checkbox"] { width: auto; box-shadow: none; }
-
-    .floating-admin-wrap {
-      position: fixed;
-      bottom: 18px;
-      left: 18px;
-      z-index: 60;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 10px;
-    }
-    .floating-admin-menu {
-      display: none;
-      flex-direction: column;
-      gap: 8px;
-      background: var(--surface);
-      border: 1.5px solid var(--bdr);
-      border-radius: 18px;
-      padding: 12px;
-      box-shadow: var(--shadow-lg);
-      min-width: 195px;
-    }
-    .floating-admin-menu.open { display: flex; }
-    .floating-admin-toggle {
-      min-width: 62px;
-      height: 52px;
-      border-radius: 16px;
-      overflow: hidden;
-      border: 2.5px solid var(--accent);
-      box-shadow: var(--shadow-md);
-      background: linear-gradient(135deg, #102d39 0%, #1b5b54 68%, #b38b4e 100%);
-      color: #fff;
-      cursor: pointer;
-      padding: 0 12px;
-      display: grid;
-      place-items: center;
-      transition: transform 0.2s ease;
-      font-weight: 900;
-      font-size: .9rem;
-      letter-spacing: .06em;
-    }
-    .floating-admin-toggle:hover { transform: translateY(-2px); }
 
     .support-fab-btn {
       position: fixed;
@@ -3230,6 +3186,40 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       direction: ltr;
       opacity: 0.9;
     }
+    .footer-dev-access { position: relative; }
+    .footer-dev-trigger {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    .footer-dev-trigger:hover { text-decoration: underline; }
+    .footer-admin-menu {
+      display: none;
+      position: absolute;
+      z-index: 90;
+      bottom: calc(100% + 9px);
+      left: 0;
+      min-width: 190px;
+      padding: 8px;
+      border: 1px solid var(--bdr);
+      border-radius: 14px;
+      background: var(--surface);
+      box-shadow: var(--shadow-lg);
+      direction: rtl;
+    }
+    .footer-admin-menu.open { display: grid; gap: 6px; }
+    .footer-admin-menu a {
+      padding: 8px 10px;
+      border-radius: 9px;
+      color: var(--txt);
+      text-decoration: none;
+      font-size: .82rem;
+      font-weight: 800;
+    }
+    .footer-admin-menu a:hover { background: var(--surface-soft); color: var(--accent); }
   </style>
 </head>
 <body>
@@ -3282,18 +3272,6 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       </div>
     ` : ""}
   </div>
-
-  ${showAdminMenuButton ? `
-    <div class="floating-admin-wrap">
-      <div class="floating-admin-menu" id="floatingAdminMenu">
-        <a class="btn btn-blue btn-sm" href="/admin" style="width:100%;">الأدمن</a>
-        <a class="btn btn-teal btn-sm" href="/team" style="width:100%;">تيم الأدمن</a>
-      </div>
-      <button type="button" class="floating-admin-toggle" id="floatingAdminToggleBtn" title="الأدمن وتيم الأدمن" aria-label="فتح قائمة الأدمن والتيم">
-        MOAZ
-      </button>
-    </div>
-  ` : ""}
 
   ${showSupportWidget ? `
     <button type="button" class="support-fab-btn" id="supportFabBtn" title="الدعم الفني" aria-label="الدعم الفني">
@@ -3458,7 +3436,13 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
           <div class="footer-brand-box">
             <div class="footer-brand-emblem">${PLATFORM_NAME}</div>
             <div class="footer-copyright-line">جميع الحقوق محفوظة © 2026</div>
-            <div class="footer-dev-line">&lt;Developed by="MOAZ"</div>
+            <div class="footer-dev-access">
+              <div class="footer-dev-line">&lt;Developed by="<button type="button" class="footer-dev-trigger" id="footerAdminToggleBtn" aria-haspopup="true" aria-expanded="false">MOAZ</button>"</div>
+              <div class="footer-admin-menu" id="footerAdminMenu" aria-label="تسجيل دخول الإدارة">
+                <a href="/admin">تسجيل دخول الأدمن</a>
+                <a href="/team">تسجيل دخول التيم</a>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -3964,15 +3948,17 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     })();
 
     (function () {
-      const admBtn = document.getElementById("floatingAdminToggleBtn");
-      const admMenu = document.getElementById("floatingAdminMenu");
+      const admBtn = document.getElementById("footerAdminToggleBtn");
+      const admMenu = document.getElementById("footerAdminMenu");
       admBtn?.addEventListener("click", function (e) {
         e.stopPropagation();
-        admMenu?.classList.toggle("open");
+        const isOpen = admMenu?.classList.toggle("open") || false;
+        admBtn.setAttribute("aria-expanded", String(isOpen));
       });
       document.addEventListener("click", function (e) {
         if (admMenu && !admMenu.contains(e.target) && !admBtn?.contains(e.target)) {
           admMenu.classList.remove("open");
+          admBtn?.setAttribute("aria-expanded", "false");
         }
       });
     })();
@@ -8481,25 +8467,19 @@ async function handleRequest(req, env) {
 
   if (path === "/about") {
     return htmlRes(
-      renderLayout("من نحن", settings, student, isStaff, renderAboutStandalonePage(settings), {
-        showAdminMenuButton: false
-      })
+      renderLayout("من نحن", settings, student, isStaff, renderAboutStandalonePage(settings))
     );
   }
 
   if (path === "/privacy") {
     return htmlRes(
-      renderLayout("سياسة الخصوصية", settings, student, isStaff, renderPrivacyStandalonePage(), {
-        showAdminMenuButton: false
-      })
+      renderLayout("سياسة الخصوصية", settings, student, isStaff, renderPrivacyStandalonePage())
     );
   }
 
   if (path === "/") {
     return htmlRes(
-      renderLayout("الرئيسية", settings, student, isStaff, renderLanding(settings), {
-        showAdminMenuButton: true
-      })
+      renderLayout("الرئيسية", settings, student, isStaff, renderLanding(settings))
     );
   }
 
@@ -8516,7 +8496,6 @@ async function handleRequest(req, env) {
     const recitationResults = teamSession?.can_manage_results ? await fsList(safeEnv, "recitation_results") : [];
     return htmlRes(
       renderLayout("بوابة تيم الأدمن", settings, student, isStaff, renderTeamStandalonePage(teamSession, posts, lectures, students, supportThreads, codes, recitationResults, teamSec, error, notice), {
-        showAdminMenuButton: false,
         showSupportWidget: false
       })
     );
@@ -8909,7 +8888,6 @@ async function handleRequest(req, env) {
           academicUnreadCount: academicUnreadItems.length,
           academicUnreadItems,
           aiExamReminder,
-          showAdminMenuButton: true,
           showSupportWidget: true,
           showArabicAssistant: true,
           showGlobalNotice: true
@@ -8928,9 +8906,7 @@ async function handleRequest(req, env) {
     };
     const error = url.searchParams.get("error") || "";
     const notice = url.searchParams.get("notice") || "";
-    return htmlRes(renderLayout("بوابة الطالب", settings, student, isStaff, renderStudentAuth(settings, tab, step, draft, error, notice), {
-      showAdminMenuButton: true
-    }));
+    return htmlRes(renderLayout("بوابة الطالب", settings, student, isStaff, renderStudentAuth(settings, tab, step, draft, error, notice)));
   }
 
   if (path === "/student/register" && req.method === "POST") {
@@ -9355,7 +9331,6 @@ async function handleRequest(req, env) {
     }
     return htmlRes(
       renderLayout("لوحة الأدمن", settings, student, isStaff, renderAdminPage(settings, isAdminAuthed, data, section, error, notice), {
-        showAdminMenuButton: false,
         showSupportWidget: false
       })
     );
