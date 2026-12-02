@@ -700,6 +700,12 @@ function checkCenterStudentLectureAccess(student, lecture) {
   return { allowed: true, reason: "" };
 }
 
+function lectureMatchesStudentGroup(lecture, student) {
+  return Boolean(lecture && student) &&
+    (!lecture.grade || String(lecture.grade) === String(student.grade || "")) &&
+    (!lecture.track || String(lecture.track) === String(student.track || ""));
+}
+
 function canStudentAccessLecture(student, lecture, lectures, exams, submissions) {
   if (!student || !lecture || lecture.is_locked) return false;
   const isCenter = Boolean(student.is_center_student || student.center_code);
@@ -707,15 +713,13 @@ function canStudentAccessLecture(student, lecture, lectures, exams, submissions)
     ? BRANCHES
     : (Array.isArray(student.branches) ? student.branches.map(String) : []);
   if (!branches.includes(String(lecture.branch || ""))) return false;
-  if (lecture.grade && String(lecture.grade) !== String(student.grade || "")) return false;
-  if (lecture.track && String(lecture.track) !== String(student.track || "")) return false;
+  if (!lectureMatchesStudentGroup(lecture, student)) return false;
   if (!checkCenterStudentLectureAccess(student, lecture).allowed) return false;
   if (isCenter) return true;
 
   const branchLectures = sortLectures((lectures || []).filter(item =>
     String(item.branch || "") === String(lecture.branch || "") &&
-    (!item.grade || String(item.grade) === String(student.grade || "")) &&
-    (!item.track || String(item.track) === String(student.track || ""))
+    lectureMatchesStudentGroup(item, student)
   ));
   const index = branchLectures.findIndex(item => String(item.id) === String(lecture.id));
   if (index <= 0) return index === 0;
@@ -5113,8 +5117,13 @@ function renderStudentDash(settings, student, state) {
   const error = state.error || "";
   const notice = state.notice || "";
 
-  const allLectures = sortLectures(state.lectures || []);
-  const allExams = state.exams || [];
+  const allLectures = sortLectures((state.lectures || []).filter(lecture =>
+    lectureMatchesStudentGroup(lecture, student)
+  ));
+  const visibleLectureIds = new Set(allLectures.map(lecture => String(lecture.id)));
+  const allExams = (state.exams || []).filter(exam =>
+    !exam.lecture_id || visibleLectureIds.has(String(exam.lecture_id))
+  );
   const mySubmissions = state.submissions || [];
   const myDrafts = state.drafts || [];
   const myWatchedSet = new Set((state.watched || []).map(w => String(w.lecture_id)));
@@ -7179,8 +7188,8 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
           <input type="hidden" name="custom_items_json" id="customItemsJsonInput" />
           <div class="grid2">
             <div class="field"><label>عنوان المحاضرة *</label><input name="title" type="text" required placeholder="مثال: المحاضرة الأولى — المبتدأ والخبر" /></div>
-            <div class="field"><label>الفرع *</label><select name="branch">${BRANCHES.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join("")}</select></div>
-            <div class="field"><label>الصف الدراسي</label><select name="grade">${GRADES.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join("")}</select></div>
+            <div class="field"><label>الفرع *</label><select name="branch" required>${BRANCHES.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join("")}</select></div>
+            <div class="field"><label>الصف الدراسي *</label><select name="grade" required>${GRADES.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join("")}</select></div>
             <div class="field"><label>الشعبة</label><select name="track">${TRACKS.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}</select></div>
             <div class="field"><label>رقم ترتيب الدرس في الفرع</label><input name="order_num" type="number" min="1" value="${allLectures.length + 1}" /></div>
             <div class="field"><label>رابط فيديو أو ملف PDF من الويب أو Google Drive (اختياري إذا أضفت عناصر بالأسفل)</label><input name="video_url" type="url" placeholder="https://.../file.pdf أو رابط Google Drive" /></div>
@@ -9158,6 +9167,13 @@ async function handleRequest(req, env) {
       const notice = url.searchParams.get("notice") || "";
       const lectures = await fsList(safeEnv, "lectures");
       const exams = await fsList(safeEnv, "exams");
+      const studentLectures = sortLectures(lectures.filter(lecture =>
+        lectureMatchesStudentGroup(lecture, student)
+      ));
+      const studentLectureIds = new Set(studentLectures.map(lecture => String(lecture.id)));
+      const studentExams = exams.filter(exam =>
+        !exam.lecture_id || studentLectureIds.has(String(exam.lecture_id))
+      );
       const submissions = await fsList(safeEnv, "submissions");
       const drafts = await fsList(safeEnv, "exam_drafts");
       const watched = await fsList(safeEnv, "watched");
@@ -9167,7 +9183,7 @@ async function handleRequest(req, env) {
         .filter(result => String(result.student_phone || "") === String(student.phone || ""));
 
       const myPosts = forumPosts.filter(p => String(p.student_phone || "") === String(student.phone || ""));
-      const studentMetrics = computeStudentMetrics(student, lectures, exams, submissions, watched);
+      const studentMetrics = computeStudentMetrics(student, studentLectures, studentExams, submissions, watched);
       const academicUnreadItems = myPosts
         .filter(p => (p.reply && String(p.reply).trim()) || p.reply_image_url || p.reply_audio_url)
         .slice(0, 8)
@@ -9178,8 +9194,19 @@ async function handleRequest(req, env) {
           preview: String(p.reply || (p.reply_image_url ? "أرفق فريق الدعم صورة في الرد." : "أرفق فريق الدعم تسجيلاً صوتياً في الرد.")).slice(0, 75),
           href: `/student?section=forum&forum_branch=${encodeURIComponent(p.branch || BRANCHES[0])}`
         }));
+      const isCenterStudent = Boolean(student.is_center_student || student.center_code);
+      const studentBranches = isCenterStudent
+        ? BRANCHES
+        : (Array.isArray(student.branches) ? student.branches.map(String) : []);
       const lectureNotifications = Array.isArray(student.lecture_notifications)
-        ? student.lecture_notifications.map(item => ({
+        ? student.lecture_notifications.filter(item => {
+            const previewMatch = String(item.preview || "").match(/^الفرع: (.*?) • الصف: (.*)$/);
+            const targetBranch = String(item.branch || previewMatch?.[1] || "");
+            const targetGrade = String(item.grade || previewMatch?.[2] || "");
+            return targetGrade === String(student.grade || "") &&
+              studentBranches.includes(targetBranch) &&
+              (!item.track || String(item.track) === String(student.track || ""));
+          }).map(item => ({
             key: String(item.key || `lecture_${item.title || ""}`),
             kind: "محاضرة جديدة",
             title: String(item.title || "نزلت محاضرة جديدة"),
@@ -9194,7 +9221,7 @@ async function handleRequest(req, env) {
           .filter(s => String(s.student_phone || "") === String(student.phone || ""))
           .map(s => String(s.exam_id || ""))
       );
-      const pendingExam = exams.find(ex => ex && !solvedExamIds.has(String(ex.id)));
+      const pendingExam = studentExams.find(ex => ex && !solvedExamIds.has(String(ex.id)));
       const aiExamReminder = pendingExam ? {
         id: String(pendingExam.id),
         title: String(pendingExam.title || "امتحان جديد"),
@@ -9204,7 +9231,7 @@ async function handleRequest(req, env) {
       const myDrafts = drafts.filter(d => String(d.student_phone || "") === String(student.phone || ""));
       const body = renderStudentDash(settings, student, {
         section, branch, forumBranch, lectureId, examId, error, notice,
-        lectures, exams, submissions, drafts: myDrafts, watched, discounts, forumPosts, recitationResults
+        lectures: studentLectures, exams: studentExams, submissions, drafts: myDrafts, watched, discounts, forumPosts, recitationResults
       });
       return htmlRes(
         renderLayout("بوابة الطالب", settings, student, isStaff, body, {
@@ -9549,9 +9576,14 @@ async function handleRequest(req, env) {
     const ex = await fsGet(safeEnv, "exams", examId);
     if (!ex) return redirectRes("/student?section=exams&error=" + encodeURIComponent("الواجب غير موجود."));
     if (ex.lecture_id) {
-      const linkedLecture = await fsGet(safeEnv, "lectures", ex.lecture_id);
-      if (!linkedLecture || linkedLecture.is_locked) {
-        return redirectRes("/student?section=exams&error=" + encodeURIComponent("هذا الواجب مرتبط بمحاضرة مقفولة حالياً."));
+      const [linkedLecture, lectures, exams, submissions] = await Promise.all([
+        fsGet(safeEnv, "lectures", ex.lecture_id),
+        fsList(safeEnv, "lectures"),
+        fsList(safeEnv, "exams"),
+        fsList(safeEnv, "submissions")
+      ]);
+      if (!canStudentAccessLecture(student, linkedLecture, lectures, exams, submissions)) {
+        return redirectRes("/student?section=exams&error=" + encodeURIComponent("هذا الواجب غير متاح لصفك أو فرعك حالياً، أو أن المحاضرة غير مفتوحة."));
       }
     }
 
@@ -10063,12 +10095,16 @@ async function handleRequest(req, env) {
     let fd;
     try { fd = await req.formData(); } catch { return redirectRes("/admin?section=lectures&error=" + encodeURIComponent("تعذر قراءة بيانات المحاضرة.")); }
     const title = String(fd.get("title") || "").trim();
-    const branch = String(fd.get("branch") || BRANCHES[0]).trim();
-    const grade = String(fd.get("grade") || GRADES[0]).trim();
-    const track = String(fd.get("track") || TRACKS[0]).trim();
+    const branch = String(fd.get("branch") || "").trim();
+    const grade = String(fd.get("grade") || "").trim();
+    const track = String(fd.get("track") || "").trim();
     const orderNum = Math.max(1, Number(fd.get("order_num") || 1));
     const videoUrl = String(fd.get("video_url") || "").trim();
     const customJsonRaw = String(fd.get("custom_items_json") || "[]");
+
+    if (!BRANCHES.includes(branch) || !GRADES.includes(grade) || !TRACKS.includes(track)) {
+      return redirectRes("/admin?section=lectures&error=" + encodeURIComponent("اختر صفاً وفرعاً وشعبة صالحة للمحاضرة."));
+    }
 
     let customItems = [];
     try {
@@ -10095,10 +10131,12 @@ async function handleRequest(req, env) {
         video_url: videoUrl,
         custom_items: customItems
       });
-      const matchingStudents = (await fsList(safeEnv, "students")).filter(st =>
-        String(st.grade || "") === grade &&
-        (!track || !st.track || String(st.track) === track)
-      );
+      const matchingStudents = (await fsList(safeEnv, "students")).filter(st => {
+        const isCenterStudent = Boolean(st.is_center_student || st.center_code);
+        const hasBranchAccess = isCenterStudent ||
+          (Array.isArray(st.branches) && st.branches.map(String).includes(branch));
+        return hasBranchAccess && lectureMatchesStudentGroup({ grade, track }, st);
+      });
       await Promise.all(matchingStudents.map(st => {
         const notifications = Array.isArray(st.lecture_notifications) ? st.lecture_notifications : [];
         const notification = {
@@ -10106,6 +10144,9 @@ async function handleRequest(req, env) {
           kind: "محاضرة جديدة",
           title: `نزلت محاضرة جديدة: ${title}`,
           preview: `الفرع: ${branch} • الصف: ${grade}`,
+          branch,
+          grade,
+          track,
           href: `/student?section=branch&branch=${encodeURIComponent(branch)}`,
           created_at: new Date().toISOString()
         };
