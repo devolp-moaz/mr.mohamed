@@ -7192,7 +7192,7 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
             <div class="field"><label>الصف الدراسي *</label><select name="grade" required>${GRADES.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join("")}</select></div>
             <div class="field"><label>الشعبة</label><select name="track">${TRACKS.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}</select></div>
             <div class="field"><label>رقم ترتيب الدرس في الفرع</label><input name="order_num" type="number" min="1" value="${allLectures.length + 1}" /></div>
-            <div class="field"><label>رابط فيديو أو ملف PDF من الويب أو Google Drive (اختياري إذا أضفت عناصر بالأسفل)</label><input name="video_url" type="url" placeholder="https://.../file.pdf أو رابط Google Drive" /></div>
+            <div class="field"><label>رابط فيديو أو PDF أو كود iframe لمصدر مدعوم (اختياري إذا أضفت عناصر بالأسفل)</label><input name="video_url" type="text" placeholder="رابط مباشر أو كود iframe من Google Drive" /></div>
           </div>
 
           <div style="margin-top:10px; margin-bottom:8px;">
@@ -7251,8 +7251,8 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
                 '<div class="field"><label>اسم العنصر (مثلاً: الكتاب، الشرح، المذاكرة، حل المقالي، حل الكتب)</label>' +
                   '<input type="text" class="c-item-title" value="' + defaultTitle.replace(/"/g, "&quot;") + '" placeholder="اكتب اسم العنصر..." required />' +
                 '</div>' +
-                '<div class="field"><label>رابط فيديو أو ملف PDF من الويب أو Google Drive (اختياري)</label>' +
-                  '<input type="url" class="c-item-url" placeholder="https://.../file.pdf أو رابط Google Drive" />' +
+                '<div class="field"><label>رابط فيديو أو PDF أو كود iframe لمصدر مدعوم (اختياري)</label>' +
+                  '<input type="text" class="c-item-url" placeholder="رابط مباشر أو كود iframe من Google Drive" />' +
                 '</div>' +
               '</div>' +
               '<div class="field"><label>شرح / ملاحظات تظهر للطالب عند الضغط على عرض</label>' +
@@ -10117,7 +10117,7 @@ async function handleRequest(req, env) {
       ...customItems.map(item => String(item?.url || "").trim())
     ].filter(Boolean);
     if (submittedResourceUrls.some(resource => !isSupportedLectureResource(resource))) {
-      return redirectRes("/admin?section=lectures&error=" + encodeURIComponent("الرابط غير مدعوم. استخدم فيديو صالحاً أو ملف PDF مباشر عبر HTTPS أو رابط Google Drive لملف PDF."));
+      return redirectRes("/admin?section=lectures&error=" + encodeURIComponent("المصدر غير مدعوم. الصق رابطاً صالحاً أو كود iframe لمصدر فيديو أو PDF مدعوم."));
     }
 
     if (title) {
