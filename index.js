@@ -755,9 +755,14 @@ async function callArabicTutor(env, question, student, imageData = "") {
     } catch {}
   }
 
-  return imageData
-    ? "المساعد غير متاح لقراءة الصورة الآن. حاول مرة أخرى بصورة أوضح أو اكتب السؤال نصاً."
-    : "تعذر الاتصال بالمساعد الذكي الآن. حاول مرة أخرى بعد قليل.";
+  if (imageData) {
+    return "المساعد غير متاح لقراءة الصورة الآن. حاول مرة أخرى بصورة أوضح أو اكتب السؤال نصاً.";
+  }
+  const isCenterStudent = Boolean(student?.is_center_student || student?.center_code || student?.center_name);
+  const subscribedBranches = isCenterStudent
+    ? [...BRANCHES]
+    : (Array.isArray(student?.branches) ? student.branches.map(String).filter(Boolean) : []);
+  return buildLocalArabicTutorAnswer(question, subscribedBranches);
 }
 
 function buildStudentPaymentWaUrl(settings, student, itemLabel, priceEgp, extraLines = []) {
@@ -8709,7 +8714,9 @@ async function handleRequest(req, env) {
 
   if (path === "/") {
     return htmlRes(
-      renderLayout("الرئيسية", settings, student, isStaff, renderLanding(settings))
+      renderLayout("الرئيسية", settings, student, isStaff, renderLanding(settings), {
+        showArabicAssistant: Boolean(student && !isStaff)
+      })
     );
   }
 
