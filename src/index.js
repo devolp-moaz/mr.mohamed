@@ -3148,6 +3148,10 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     .secure-player-box video, .secure-player-box iframe { width: 100%; height: 100%; min-height: 100%; display: block; border: none; }
     .secure-pdf-box { height: clamp(440px, 72vh, 900px); aspect-ratio: auto; background: #fff; }
     .secure-pdf-box iframe { background: #fff; }
+    .player-link-shield {
+      position: absolute; top: 0; right: 0; width: 70px; height: 70px;
+      z-index: 25; background: transparent;
+    }
     .secure-player-box:fullscreen {
       width: 100vw;
       height: 100vh;
@@ -5383,10 +5387,12 @@ function renderStudentDash(settings, student, state) {
                         const itemTitle = String(ci.title || "عنصر");
                         const itemNote = String(ci.note || "");
                         const itemUrl = String(ci.url || "");
+                        const playerUrl = itemUrl || (itemTitle.includes("شرح") ? String(l.video_url || "") : "");
                         const itemImg = String(ci.image_url || "");
                         const playerHtml = itemUrl
                           ? buildPlayerFromUrl(itemUrl, l.id, itemUrl === String(l.video_url || "") ? -1 : cIdx)
                           : (itemTitle.includes("شرح") ? buildPlayerEmbed(l) : "");
+                        const isEmbeddedVideo = isYoutubeUrl(playerUrl) || isVdoCipherUrl(playerUrl);
                         const isFirstOpen = isInitiallyOpen && cIdx === 0;
 
                         return `
@@ -5399,11 +5405,12 @@ function renderStudentDash(settings, student, state) {
                               ${itemNote ? `<p class="muted" style="font-size:0.9rem; margin-bottom:10px;">${esc(itemNote)}</p>` : ""}
                               ${itemImg ? `<img class="ticket-img-thumb" src="${esc(itemImg)}" alt="${esc(itemTitle)}" onerror="this.style.display='none';" style="margin-bottom:10px;" />` : ""}
                               ${playerHtml ? `
-                                <div class="secure-player-box ${isPdfUrl(itemUrl) ? "secure-pdf-box" : ""}">
+                                <div class="secure-player-box ${isPdfUrl(playerUrl) ? "secure-pdf-box" : ""}">
                                   <div class="watermark-layer">
                                     <span class="watermark-tag">${esc(wmText)}</span>
                                   </div>
                                   ${playerHtml}
+                                  ${isEmbeddedVideo ? `<div class="player-link-shield" aria-hidden="true"></div>` : ""}
                                   <button type="button" class="player-size-btn" title="تكبير أو تصغير المحتوى" aria-label="تكبير أو تصغير المحتوى">⛶</button>
                                 </div>
                               ` : ""}
