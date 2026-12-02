@@ -54,21 +54,31 @@ const FORUM_IMAGE_LIMIT = 3;
 const STUDENT_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 const AUTH_ATTEMPT_WINDOW_MS = 20 * 60 * 1000;
 const MAX_AUTH_FAILURES = 5;
-const RECITATION_GRADES = ["A", "B", "C", "D", "E", "F"];
-
-function generateCenterCodeMO() {
-  let digits = "";
+function generateCenterCodeMY(usedCodes = new Set()) {
   const arr = new Uint32Array(1);
   crypto.getRandomValues(arr);
-  digits = String(arr[0] % 90000000 + 10000000);
-  return "MO" + digits;
+  const start = arr[0] % 1000;
+  for (let offset = 0; offset < 1000; offset++) {
+    const code = "MY" + String((start + offset) % 1000).padStart(3, "0");
+    if (!usedCodes.has(code)) {
+      usedCodes.add(code);
+      return code;
+    }
+  }
+  throw new Error("No MY center codes remain.");
 }
 
-function normalizeMoCode(raw) {
+function normalizeCenterCode(raw) {
   const s = String(raw || "").trim().toUpperCase();
   if (!s) return "";
-  if (s.startsWith("MO")) return s;
-  return "MO" + s;
+  if (/^MO\d+$/.test(s)) return s;
+  if (s.startsWith("MY")) return s;
+  const digits = s.replace(/\D+/g, "");
+  return digits ? "MY" + digits : "";
+}
+
+function isValidCenterCode(code) {
+  return /^MY\d{3}$/.test(code) || /^MO\d+$/.test(code);
 }
 
 function normalizePhone(raw) {
@@ -2655,6 +2665,47 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       color: var(--txt);
       margin-bottom: 12px;
     }
+    .student-exam-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+    .student-exam-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      min-height: 190px;
+      padding: 20px;
+      border: 1px solid var(--bdr);
+      border-radius: 22px;
+      background:
+        radial-gradient(circle at 8% 8%, rgba(179, 139, 78, .14), transparent 8rem),
+        linear-gradient(145deg, var(--surface) 0%, var(--surface-soft) 100%);
+      box-shadow: var(--shadow-sm);
+      transition: transform .18s ease, box-shadow .18s ease;
+    }
+    .student-exam-card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-md);
+    }
+    .student-exam-card-top,
+    .student-exam-card-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .student-exam-card-title {
+      margin-top: 9px;
+      font-size: 1.08rem;
+      line-height: 1.7;
+      font-weight: 900;
+      color: var(--txt);
+    }
+    .student-exam-card .btn { min-width: 130px; }
     .kpi-card {
       background: linear-gradient(135deg, #102d39 0%, #16484a 100%);
       color: #fff; border-radius: 20px; padding: 19px;
@@ -3451,6 +3502,21 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
   </div>
 
   <script>
+    document.addEventListener("input", function (event) {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement) || !input.matches('input[name="center_code"], input[name="student_code"]')) return;
+      const raw = input.value.trim().toUpperCase().replace(/\s+/g, "");
+      if (!raw) return;
+      if (raw === "M" || /^MY\d{0,3}$/.test(raw) || /^MO\d*$/.test(raw)) {
+        input.value = raw;
+        return;
+      }
+      const digits = (raw.startsWith("MY") ? raw.slice(2) : raw.replace(/^MO/i, ""))
+        .replace(/\D/g, "")
+        .slice(0, 3);
+      input.value = "MY" + digits;
+    });
+
     (function setupTeacherMotion() {
       const frame = document.querySelector(".hero-teacher-frame");
       const image = frame?.querySelector("img");
@@ -3953,6 +4019,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       const admMenu = document.getElementById("footerAdminMenu");
       admBtn?.addEventListener("click", function (e) {
         e.stopPropagation();
+        if (window.location.pathname !== "/student") return;
         const isOpen = admMenu?.classList.toggle("open") || false;
         admBtn.setAttribute("aria-expanded", String(isOpen));
       });
@@ -4819,7 +4886,7 @@ function renderStudentAuth(settings, authTab, step, draft, error, notice) {
       <div class="promo-pane gold-mode">
         <div>
           <h2 style="font-size:1.32rem; font-weight:900;">دخول طلاب السنتر بكود التفعيل</h2>
-          <p style="margin-top:10px; font-size:0.92rem; opacity:0.95;">أدخل اسمك الرباعي وبياناتك وكلمة السر وكود السنتر (يبدأ بـ MO متبوعاً بأرقام) لمرة واحدة لفتح المنصة.</p>
+          <p style="margin-top:10px; font-size:0.92rem; opacity:0.95;">أدخل اسمك الرباعي وبياناتك وكلمة السر وكود السنتر (MY متبوعاً بثلاثة أرقام) لمرة واحدة لفتح المنصة.</p>
         </div>
         <img class="promo-img" src="${esc(settings.teacher_image)}" alt="الأستاذ محمد يوسف" onerror="this.style.display='none';" />
       </div>
@@ -4829,7 +4896,7 @@ function renderStudentAuth(settings, authTab, step, draft, error, notice) {
         ${error ? `<div class="msg-err">${esc(error)}</div>` : ""}
         ${notice ? `<div class="msg-ok">${esc(notice)}</div>` : ""}
         <form method="post" action="/student/center-login" id="centerRegistrationForm" autocomplete="off">
-          <div class="field"><label>كود السنتر الخاص به *</label><input name="center_code" id="centerCodeInput" type="text" required autocomplete="off" placeholder="مثال: MO12345678" /></div>
+          <div class="field"><label>كود السنتر الخاص به *</label><input name="center_code" id="centerCodeInput" type="text" required autocomplete="off" placeholder="MY123" /></div>
           <div class="field"><label>اسم الطالب رباعي *</label><input name="name" type="text" required autocomplete="off" placeholder="الاسم الرباعي بالكامل" /></div>
           <div class="field"><label>رقم هاتف الطالب *</label><input name="phone" type="tel" required autocomplete="off" placeholder="01xxxxxxxxx" /></div>
           <div class="grid2">
@@ -4847,12 +4914,6 @@ function renderStudentAuth(settings, authTab, step, draft, error, notice) {
             const codeInput = document.getElementById("centerCodeInput");
             const phoneInput = form?.querySelector('input[name="phone"]');
             const parentInput = document.getElementById("centerParentPhone");
-            codeInput?.addEventListener("input", function () {
-              codeInput.value = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
-              if (codeInput.value && !codeInput.value.startsWith("MO")) {
-                codeInput.value = "MO" + codeInput.value.replace(/^MO/i, "");
-              }
-            });
             form?.addEventListener("submit", function (event) {
               const studentPhone = (phoneInput?.value || "").replace(/\s+/g, "").trim();
               const parentPhone = (parentInput?.value || "").replace(/\s+/g, "").trim();
@@ -4862,9 +4923,9 @@ function renderStudentAuth(settings, authTab, step, draft, error, notice) {
                 parentInput?.focus();
                 return;
               }
-              if (codeInput?.value && !/^MO[0-9]+$/i.test(codeInput.value)) {
+              if (codeInput?.value && !/^MY[0-9]{3}$/i.test(codeInput.value) && !/^MO[0-9]+$/i.test(codeInput.value)) {
                 event.preventDefault();
-                alert("كود السنتر يبدأ بـ MO ويحتوي على أرقام.");
+                alert("كود السنتر الجديد يكون MY متبوعاً بثلاثة أرقام.");
                 codeInput?.focus();
               }
             });
@@ -5050,7 +5111,7 @@ function buildPlayerFromUrl(videoUrl, lectureId = "") {
 
   const ytId = extractYoutubeId(cleanUrl);
   if (ytId) {
-    return `<iframe src="https://www.youtube.com/embed/${esc(ytId)}?rel=0&modestbranding=1" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+    return `<iframe src="https://www.youtube-nocookie.com/embed/${esc(ytId)}?controls=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   }
 
   if (/^https?:\/\//i.test(cleanUrl)) {
@@ -5429,22 +5490,30 @@ function buildPlayerFromUrl(videoUrl, lectureId = "") {
     const prev = mySubmissions.find(s => String(s.exam_id) === String(ex.id));
     const draftDoc = myDrafts.find(d => String(d.exam_id) === String(ex.id));
     const qCount = Array.isArray(ex.questions) ? ex.questions.length : 0;
+    const linkedLecture = allLectures.find(lecture => String(lecture.id) === String(ex.lecture_id || ""));
     return `
-      <div class="row">
+      <article class="student-exam-card">
         <div>
-          <span class="pill pill-ok">${esc(ex.branch || "عام")}</span>
-          <div style="font-weight:900; font-size:1rem; margin-top:4px;">${esc(ex.title)}</div>
-          <div class="muted" style="font-size:0.82rem;">عدد الأسئلة: ${qCount}</div>
+          <div class="student-exam-card-top">
+            <span class="pill pill-ok">${esc(ex.branch || "عام")}</span>
+            <span class="pill ${prev ? "pill-ok" : "pill-warn"}">${prev ? "تم التسليم" : draftDoc ? "محفوظ كمسودة" : "بانتظار الحل"}</span>
+          </div>
+          <h3 class="student-exam-card-title">${esc(ex.title || "امتحان")}</h3>
+          <div class="muted" style="font-size:.84rem;line-height:1.9;">
+            ${linkedLecture ? `مرتبط بحصة: ${esc(linkedLecture.title)} • ` : ""}
+            ${qCount} ${qCount === 1 ? "سؤال" : "أسئلة"}
+          </div>
         </div>
-        <div>
+        <div class="student-exam-card-bottom">
+          <span class="muted" style="font-size:.8rem;">${linkedLecture ? esc(linkedLecture.grade || student.grade) : esc(student.grade)}</span>
           ${prev
             ? `<a class="btn btn-teal btn-sm" href="/student?section=results">تم التسليم (${prev.pct}%) — عرض النتيجة</a>`
             : `<a class="btn btn-blue btn-sm" href="/student?section=solve-exam&exam_id=${encodeURIComponent(ex.id)}">${draftDoc ? "استكمال الحل" : "بدء الحل"}</a>`
           }
         </div>
-      </div>
+      </article>
     `;
-  }).join("") || `<p class="muted">لا توجد امتحانات أو واجبات متاحة حالياً.</p>`;
+  }).join("") || `<div class="card"><p class="muted">لا توجد امتحانات أو واجبات متاحة حالياً.</p></div>`;
 
   const resultsHtml = mySubmissions.slice().reverse().map(sub => {
     const details = Array.isArray(sub.details) ? sub.details : [];
@@ -5822,9 +5891,12 @@ function buildPlayerFromUrl(videoUrl, lectureId = "") {
     `;
   } else if (section === "exams") {
     mainContentHtml = `
-      <div class="card">
-        <h2 style="font-weight:900; margin-bottom:8px;">الواجبات والامتحانات</h2>
-        <p class="muted" style="font-size:0.88rem; margin-bottom:12px;">اضغط على الواجب لحله وفتح الدرس التالي، أو استكمل واجباً محفوظاً.</p>
+      <div class="student-welcome-card" style="margin-bottom:16px;">
+        <span class="pill pill-ok">مساحتك التعليمية</span>
+        <h2 class="student-thuluth-title" style="margin-top:8px;">الواجبات والامتحانات</h2>
+        <p class="muted" style="font-size:0.9rem;margin-top:8px;">اختر امتحانك وابدأ الحل، أو أكمل مسودة محفوظة، وتابع نتيجتك بعد التسليم.</p>
+      </div>
+      <div class="student-exam-grid">
         ${examsListHtml}
       </div>
     `;
@@ -5834,11 +5906,11 @@ function buildPlayerFromUrl(videoUrl, lectureId = "") {
     const recitationResultsHtml = myRecitationResults.map(result => `
       <div class="row">
         <div>
-          <span class="forum-sender-tag forum-team-tag">تسميع الحصة</span>
-          <strong>${esc(result.lecture_title || "الحصة")}</strong>
+          <span class="forum-sender-tag forum-team-tag">${result.result_type === "comprehensive" ? "امتحان شامل" : result.result_type === "exam" ? "امتحان" : "درجة الحصة"}</span>
+          <strong>${esc(result.assessment_title || result.lecture_title || "الحصة")}</strong>
           <div class="muted" style="font-size:.82rem;">${esc(result.student_grade || student.grade || "")} • ${esc((result.updated_at || "").slice(0, 10))}</div>
         </div>
-        <strong class="pill pill-ok" style="font-size:1.05rem;">${esc(result.score || "")}</strong>
+        <strong class="pill pill-ok" style="font-size:1.05rem;">${esc(result.score ?? "")}${result.total ? ` / ${esc(result.total)}` : ""}</strong>
       </div>
     `).join("") || `<p class="muted">لا توجد درجات تسميع مسجلة لحسابك حتى الآن.</p>`;
     mainContentHtml = `
@@ -5846,7 +5918,7 @@ function buildPlayerFromUrl(videoUrl, lectureId = "") {
         <h2 style="font-weight:900;">نتائجي</h2>
         <p class="muted" style="font-size:0.88rem;">تابع نتائج امتحاناتك وتسميع كل حصة من هنا.</p>
       </div>
-      <div class="card"><h3 style="font-weight:900;margin-bottom:8px;">تسميع الحصص</h3>${recitationResultsHtml}</div>
+      <div class="card"><h3 style="font-weight:900;margin-bottom:8px;">درجات الحصص والامتحانات</h3>${recitationResultsHtml}</div>
       ${resultsHtml}
     `;
   } else if (section === "account") {
@@ -5893,7 +5965,7 @@ function buildPlayerFromUrl(videoUrl, lectureId = "") {
   </script>`;
 }
 
-function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, supportThreads, codes, recitationResults, teamSection, error, notice) {
+function renderTeamStandalonePage(teamSession, forumPosts, lectures, exams, students, supportThreads, codes, recitationResults, teamSection, error, notice) {
   if (!teamSession) {
     return `
     <div class="card" style="max-width:520px; margin:28px auto;">
@@ -5929,7 +6001,7 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
     forum: { title: "رسائل المنتدى", description: "تابع أسئلة الطلاب ومشاركاتهم، وأرسل الردود من مكان واحد." },
     support: { title: "الدعم الفني", description: "تابع محادثات الدعم والرسائل التي تنتظر رد فريقك." },
     absence: { title: "متابعة الحضور", description: "سجّل حضور طلاب السنتر وتابع المحاضرات المرتبطة." },
-    results: { title: "التسميع والنتائج", description: "سجّل تقدير كل طالب لكل حصة بكوده، وتابع سجل النتائج." },
+    results: { title: "التسميع والنتائج", description: "سجّل درجات الطلاب من 20 للحصص والامتحانات والامتحان الشامل." },
     student_edit: { title: "بيانات الطلاب", description: "حدّث بيانات الطلاب ضمن الصلاحيات الممنوحة لك." },
     codes: { title: "أكواد الطلبة", description: "أنشئ الأكواد المسموح بها وتابع حالتها من لوحة التيم." }
   }[activeTab];
@@ -5938,6 +6010,7 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
     String(b.created_at || "").localeCompare(String(a.created_at || ""))
   );
   const allLectures = sortLectures(lectures || []);
+  const allExams = exams || [];
   const centerStudents = (students || []).filter(s => Boolean(s.is_center_student || s.center_code));
   const unansweredForumCount = sortedPosts.filter(post =>
     !String(post.reply || "").trim() && !post.reply_image_url && !post.reply_audio_url
@@ -6068,7 +6141,7 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
     <div class="card" style="margin-bottom:0;">
       <h3 style="font-weight:900; margin-bottom:6px;">الغياب — التحقق من الكود وتأكيد حضور طلاب السنتر</h3>
       <p class="muted" style="font-size:0.86rem; margin-bottom:14px;">
-        اختر الصف الدراسي والمحاضرة، ثم اكتب الكود (مثال: MO12345678). سيظهر لك اسم الطالب صاحب الكود تلقائياً، وعند الضغط على <strong>تأكيد</strong> يتم فتح المحاضرة له وتظهر القائمة تحت الخانة مباشرة.
+        اختر الصف الدراسي والمحاضرة، ثم اكتب الكود (مثال: MY123). سيظهر لك اسم الطالب صاحب الكود تلقائياً، وعند الضغط على <strong>تأكيد</strong> يتم فتح المحاضرة له وتظهر القائمة تحت الخانة مباشرة.
         أما طلاب السنتر الغائبون فتُغلق عنهم المحاضرة وتظهر لهم بسعر <strong>${ABSENCE_LESSON_PRICE_EGP} ج</strong> مع زر دفع عبر واتساب.
       </p>
 
@@ -6090,8 +6163,8 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
         <input type="hidden" name="lecture_id" id="hiddenAbsenceLectureId" />
 
         <div class="field">
-          <label>3. اكتب كود الطالب (يبدأ بـ MO متبوعاً بأرقام) *</label>
-          <input type="text" name="center_code" id="teamCodeInput" required autocomplete="off" placeholder="مثال: MO12345678" />
+          <label>3. اكتب كود الطالب (MY وثلاثة أرقام) *</label>
+          <input type="text" name="center_code" id="teamCodeInput" required autocomplete="off" placeholder="MY123" />
         </div>
 
         <div id="codeLookupResultBox" class="row" style="display:none; margin-bottom:14px;"></div>
@@ -6156,7 +6229,9 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
         function normCode(raw) {
           const s = String(raw || "").trim().toUpperCase();
           if (!s) return "";
-          return s.startsWith("MO") ? s : ("MO" + s);
+          if (/^MO\d+$/.test(s) || s.startsWith("MY")) return s;
+          const digits = s.replace(/\D+/g, "").slice(0, 3);
+          return digits ? "MY" + digits : "";
         }
 
         function refreshLectureDropdowns() {
@@ -6300,71 +6375,117 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, students, s
           <strong>${esc(result.student_name || "طالب")}</strong>
           <span class="pill pill-ok">كود: ${esc(result.student_code || "-")}</span>
           <span class="pill pill-warn">${esc(result.student_grade || "")}</span>
-          <div class="muted" style="font-size:.82rem;margin-top:3px;">${esc(result.lecture_title || "الحصة")} • ${esc(result.student_grade || "")}</div>
+          <div class="muted" style="font-size:.82rem;margin-top:3px;">${esc(result.assessment_title || result.lecture_title || "الحصة")} • ${esc(result.student_grade || "")}</div>
         </div>
-        <strong class="pill pill-ok" style="font-size:1.05rem;">${esc(result.score || "")}</strong>
+        <strong class="pill pill-ok" style="font-size:1.05rem;">${esc(result.score ?? "")}${result.total ? ` / ${esc(result.total)}` : ""}</strong>
       </div>
     `).join("") || `<p class="muted">لم تُسجّل درجات تسميع بعد.</p>`;
-  const resultLecturePayload = allLectures.map(lecture => ({
-    id: String(lecture.id || ""),
-    title: String(lecture.title || ""),
-    branch: String(lecture.branch || ""),
-    grade: String(lecture.grade || "")
-  }));
+  const resultAssessmentPayload = [
+    ...allExams.map(exam => {
+      const linkedLecture = allLectures.find(lecture => String(lecture.id) === String(exam.lecture_id || ""));
+      return {
+        id: String(exam.id || ""),
+        type: "exam",
+        title: String(exam.title || ""),
+        lecture_title: String(linkedLecture?.title || ""),
+        branch: String(exam.branch || linkedLecture?.branch || ""),
+        grade: String(linkedLecture?.grade || exam.grade || "")
+      };
+    }),
+    ...allLectures.map(lecture => ({
+      id: String(lecture.id || ""),
+      type: "lecture",
+      title: String(lecture.title || ""),
+      lecture_title: String(lecture.title || ""),
+      branch: String(lecture.branch || ""),
+      grade: String(lecture.grade || "")
+    }))
+  ];
   const resultStudentPayload = centerStudents.map(st => ({
     full_name: String(st.full_name || ""),
-    center_code: String(st.center_code || "").trim().toUpperCase(),
+    center_code: normalizeCenterCode(st.center_code || ""),
     grade: String(st.grade || "")
   }));
   const recitationResultsHtml = `
     <div class="card">
-      <h3 style="font-weight:900;margin-bottom:6px;">تسجيل تسميع طالب</h3>
-      <p class="muted" style="font-size:.86rem;margin-bottom:14px;">اختر الصف والحصة، اكتب كود الطالب، ثم اختر تقديره من A إلى F.</p>
-      <form method="post" action="/team/save-recitation-result" id="teamRecitationResultForm" class="grid2">
-        <div class="field"><label>الصف الدراسي *</label><select name="student_grade" id="teamResultGrade" required><option value="">اختر الصف أولاً</option>${GRADES.map(grade => `<option value="${esc(grade)}">${esc(grade)}</option>`).join("")}</select></div>
-        <div class="field"><label>الحصة *</label><select name="lecture_id" id="teamResultLecture" required></select></div>
-        <div class="field"><label>كود طالب السنتر *</label><input name="student_code" id="teamResultCode" required autocomplete="off" placeholder="MO12345678" /></div>
-        <div class="field"><label>درجة التسميع *</label><select name="score" required>${RECITATION_GRADES.map(grade => `<option value="${grade}">${grade}</option>`).join("")}</select></div>
-        <div id="teamResultLookup" class="row" style="display:none;grid-column:1/-1;"></div>
-        <button type="submit" class="btn btn-blue" style="grid-column:1/-1;">حفظ نتيجة الحصة</button>
+      <h3 style="font-weight:900;margin-bottom:6px;">درجة امتحان أو حصة</h3>
+      <p class="muted" style="font-size:.86rem;margin-bottom:14px;">اختر الصف والامتحان أو الحصة، ثم أدخل كود الطالب ودرجته من 20.</p>
+      <form method="post" action="/team/save-recitation-result" id="teamAssessmentResultForm" class="grid2">
+        <input type="hidden" name="result_type" value="assessment" />
+        <div class="field"><label>الصف الدراسي *</label><select name="student_grade" id="teamAssessmentGrade" required><option value="">اختر الصف أولاً</option>${GRADES.map(grade => `<option value="${esc(grade)}">${esc(grade)}</option>`).join("")}</select></div>
+        <div class="field"><label>الامتحان / الحصة *</label><select name="assessment_id" id="teamAssessmentSelect" required><option value="">اختر الصف أولاً</option></select></div>
+        <div class="field"><label>كود طالب السنتر *</label><input name="student_code" id="teamAssessmentCode" required autocomplete="off" placeholder="MY123" /></div>
+        <div class="field"><label>الدرجة من 20 *</label><input name="score" type="number" min="0" max="20" step="0.5" required placeholder="مثال: 18" /></div>
+        <div id="teamAssessmentLookup" class="row" style="display:none;grid-column:1/-1;"></div>
+        <button type="submit" class="btn btn-blue" style="grid-column:1/-1;">حفظ درجة الامتحان / الحصة</button>
       </form>
     </div>
     <div class="card">
-      <h3 style="font-weight:900;margin-bottom:10px;">نتائج التسميع المسجلة</h3>
+      <h3 style="font-weight:900;margin-bottom:6px;">إضافة درجة امتحان شامل</h3>
+      <p class="muted" style="font-size:.86rem;margin-bottom:14px;">يمكن تسجيل درجة أي امتحان شامل لطالب سنتر، مع تحديد اسمه ودرجته من 20.</p>
+      <form method="post" action="/team/save-recitation-result" id="teamComprehensiveResultForm" class="grid2">
+        <input type="hidden" name="result_type" value="comprehensive" />
+        <div class="field"><label>الصف الدراسي *</label><select name="student_grade" id="teamComprehensiveGrade" required><option value="">اختر الصف</option>${GRADES.map(grade => `<option value="${esc(grade)}">${esc(grade)}</option>`).join("")}</select></div>
+        <div class="field"><label>اسم الامتحان الشامل *</label><input name="assessment_title" type="text" maxlength="100" required placeholder="مثال: امتحان شامل على الوحدة الأولى" /></div>
+        <div class="field"><label>كود طالب السنتر *</label><input name="student_code" id="teamComprehensiveCode" required autocomplete="off" placeholder="MY123" /></div>
+        <div class="field"><label>الدرجة من 20 *</label><input name="score" type="number" min="0" max="20" step="0.5" required placeholder="مثال: 18" /></div>
+        <div id="teamComprehensiveLookup" class="row" style="display:none;grid-column:1/-1;"></div>
+        <button type="submit" class="btn btn-teal" style="grid-column:1/-1;">حفظ درجة الامتحان الشامل</button>
+      </form>
+    </div>
+    <div class="card">
+      <h3 style="font-weight:900;margin-bottom:10px;">الدرجات المسجلة</h3>
       ${resultRowsHtml}
     </div>
     <script>
       (function () {
-        const lectures = ${safeJsonForScript(resultLecturePayload)};
+        const assessments = ${safeJsonForScript(resultAssessmentPayload)};
         const students = ${safeJsonForScript(resultStudentPayload)};
-        const grade = document.getElementById("teamResultGrade");
-        const lecture = document.getElementById("teamResultLecture");
-        const code = document.getElementById("teamResultCode");
-        const lookup = document.getElementById("teamResultLookup");
         function escapeHtml(value) {
           return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
         }
-        function refreshLectures() {
-          if (!grade.value) {
-            lecture.innerHTML = '<option value="">اختر الصف أولاً</option>';
-            return;
-          }
-          const matches = lectures.filter(item => !item.grade || item.grade === grade.value);
-          lecture.innerHTML = matches.length
-            ? matches.map(item => '<option value="' + escapeHtml(item.id) + '">' + escapeHtml(item.title) + ' — ' + escapeHtml(item.branch) + '</option>').join("")
-            : '<option value="">لا توجد حصص لهذا الصف</option>';
+        function normalizeCode(raw) {
+          const value = String(raw || "").trim().toUpperCase();
+          if (/^MO\d+$/.test(value) || value.startsWith("MY")) return value;
+          const digits = value.replace(/\D/g, "").slice(0, 3);
+          return digits ? "MY" + digits : "";
         }
-        function lookupStudent() {
-          const normalized = String(code.value || "").trim().toUpperCase().replace(/^MO/, "");
-          lookup.style.display = normalized ? "flex" : "none";
-          const student = students.find(item => item.center_code.replace(/^MO/, "") === normalized);
-          lookup.innerHTML = student
-            ? '<div><strong>الطالب: ' + escapeHtml(student.full_name) + '</strong> — ' + escapeHtml(student.grade) + ' • ' + escapeHtml(student.center_code) + '</div>'
-            : (normalized ? '<div class="msg-err">لم يتم العثور على طالب سنتر بهذا الكود.</div>' : "");
+        function setupAssessmentForm(grade, select) {
+          grade.addEventListener("change", function () {
+            if (!grade.value) {
+              select.innerHTML = '<option value="">اختر الصف أولاً</option>';
+              return;
+            }
+            const matches = assessments.filter(item => !item.grade || item.grade === grade.value);
+            select.innerHTML = '<option value="">اختر الامتحان أو الحصة</option>' +
+              matches.map(item => '<option value="' + escapeHtml(item.type + ":" + item.id) + '">' +
+                escapeHtml((item.type === "exam" ? "امتحان: " : "حصة: ") + item.title +
+                  (item.lecture_title && item.lecture_title !== item.title ? " — " + item.lecture_title : "") +
+                  (item.branch ? " • " + item.branch : "")) + '</option>').join("");
+            if (!matches.length) select.innerHTML = '<option value="">لا توجد امتحانات أو حصص لهذا الصف</option>';
+          });
         }
-        grade.addEventListener("change", refreshLectures);
-        code.addEventListener("input", lookupStudent);
-        refreshLectures();
+        function setupStudentLookup(grade, code, lookup) {
+          code.addEventListener("input", function () {
+            const normalized = normalizeCode(code.value);
+            lookup.style.display = normalized ? "flex" : "none";
+            const student = students.find(item => normalizeCode(item.center_code) === normalized);
+            lookup.innerHTML = student
+              ? '<div><strong>الطالب: ' + escapeHtml(student.full_name) + '</strong> — ' +
+                escapeHtml(student.grade) + ' • ' + escapeHtml(student.center_code) +
+                (grade.value && student.grade !== grade.value ? '<div class="msg-err" style="margin:8px 0 0;">الطالب ليس في الصف المختار.</div>' : '') + '</div>'
+              : (normalized ? '<div class="msg-err">لم يتم العثور على طالب سنتر بهذا الكود.</div>' : "");
+          });
+          grade.addEventListener("change", function () { code.dispatchEvent(new Event("input")); });
+        }
+        const assessmentGrade = document.getElementById("teamAssessmentGrade");
+        setupAssessmentForm(assessmentGrade, document.getElementById("teamAssessmentSelect"));
+        setupStudentLookup(assessmentGrade, document.getElementById("teamAssessmentCode"), document.getElementById("teamAssessmentLookup"));
+        setupStudentLookup(
+          document.getElementById("teamComprehensiveGrade"),
+          document.getElementById("teamComprehensiveCode"),
+          document.getElementById("teamComprehensiveLookup")
+        );
       })();
     </script>
   `;
@@ -6548,7 +6669,7 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
   const codesRows = (data.codes || []).slice(-25).reverse().map(c => `
     <div class="row">
       <div>
-        <strong class="copyable-code-val">${esc(c.code)}</strong> — <span class="pill pill-ok">${esc(c.type === "center" ? "كود سنتر (يبدأ بـ MO وأرقام)" : "كود فرع: " + (c.branch || ""))}</span>
+        <strong class="copyable-code-val">${esc(c.code)}</strong> — <span class="pill pill-ok">${esc(c.type === "center" ? "كود سنتر (MY + 3 أرقام)" : "كود فرع: " + (c.branch || ""))}</span>
         <span class="pill ${c.used ? "pill-warn" : "pill-ok"}" style="margin-right:6px;">${c.used ? "مستخدم (" + esc(c.used_by || "") + ")" : "متاح"}</span>
       </div>
       <div style="display:flex; gap:8px; align-items:center;">
@@ -6577,7 +6698,7 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_forum" value="yes" ${m.can_forum !== false ? "checked" : ""} style="width:auto;" /> المنتدى: عرض الأسئلة والرد عليها وحذفها</label>
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_support" value="yes" ${m.can_support !== false ? "checked" : ""} style="width:auto;" /> الدعم الفني: عرض المحادثات والرد عليها</label>
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_attendance" value="yes" ${m.can_attendance !== false ? "checked" : ""} style="width:auto;" /> الحضور: تسجيل الغياب وفتح المحاضرات</label>
-          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_manage_results" value="yes" ${m.can_manage_results !== false ? "checked" : ""} style="width:auto;" /> النتائج: تسجيل درجات التسميع من A إلى F</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_manage_results" value="yes" ${m.can_manage_results !== false ? "checked" : ""} style="width:auto;" /> النتائج: تسجيل درجات الحصص والامتحانات من 20</label>
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_edit_students" value="yes" ${m.can_edit_students ? "checked" : ""} style="width:auto;" /> الطلاب: تعديل بيانات الطلاب</label>
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_generate_codes" value="yes" ${m.can_generate_codes ? "checked" : ""} style="width:auto;" /> الأكواد: إنشاء أكواد الطلبة وعرضها</label>
           <button type="submit" class="btn btn-blue btn-sm" style="grid-column:1/-1;">حفظ تعديل التيم</button>
@@ -6898,7 +7019,7 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_forum" value="yes" checked style="width:auto;" /> المنتدى: عرض الأسئلة والرد عليها وحذفها</label>
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_support" value="yes" checked style="width:auto;" /> الدعم الفني: عرض المحادثات والرد عليها</label>
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_attendance" value="yes" checked style="width:auto;" /> الحضور: تسجيل الغياب وفتح المحاضرات</label>
-          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_manage_results" value="yes" checked style="width:auto;" /> النتائج: تسجيل درجات التسميع من A إلى F</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_manage_results" value="yes" checked style="width:auto;" /> النتائج: تسجيل درجات الحصص والامتحانات من 20</label>
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_edit_students" value="yes" style="width:auto;" /> الطلاب: تعديل بيانات الطلاب</label>
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_generate_codes" value="yes" style="width:auto;" /> الأكواد: إنشاء أكواد الطلبة</label>
           <div style="grid-column:1/-1;"><button type="submit" class="btn btn-teal">حفظ وإضافة عضو التيم</button></div>
@@ -6940,12 +7061,12 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
   } else if (activeSec === "codes") {
     sectionHtml = `
       <div class="card">
-        <h3 style="font-weight:900; margin-bottom:10px;">توليد أكواد (سنتر تبدأ بـ MO وأرقام فقط / فروع)</h3>
+        <h3 style="font-weight:900; margin-bottom:10px;">توليد أكواد (السنتر MY وثلاثة أرقام / الفروع)</h3>
         <form method="post" action="/admin/generate-codes" class="grid3">
           <div class="field">
             <label>نوع الكود</label>
             <select name="code_type">
-              <option value="center">كود سنتر (MO + أرقام فقط، لمرة واحدة)</option>
+              <option value="center">كود سنتر (MY + 3 أرقام، لمرة واحدة)</option>
               <option value="branch">كود تفعيل فرع</option>
             </select>
           </div>
@@ -7545,7 +7666,7 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
                 item.center_code,
                 item.student_code,
                 item.id,
-                item.is_center_student ? "MO" : ""
+                item.is_center_student ? "MY" : ""
               ];
               return fields.some(field => normalizeSearchValue(field).includes(q));
             });
@@ -7650,6 +7771,113 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
     const centerPhoneSet = new Set(allStudents
       .filter(st => Boolean(st.is_center_student || st.center_code))
       .map(st => String(st.phone || "")));
+    const adminResultAssessments = [
+      ...allExams.map(exam => {
+        const linkedLecture = allLectures.find(lecture => String(lecture.id) === String(exam.lecture_id || ""));
+        return {
+          id: String(exam.id || ""),
+          type: "exam",
+          title: String(exam.title || ""),
+          lecture_title: String(linkedLecture?.title || ""),
+          branch: String(exam.branch || linkedLecture?.branch || ""),
+          grade: String(linkedLecture?.grade || exam.grade || "")
+        };
+      }),
+      ...allLectures.map(lecture => ({
+        id: String(lecture.id || ""),
+        type: "lecture",
+        title: String(lecture.title || ""),
+        lecture_title: String(lecture.title || ""),
+        branch: String(lecture.branch || ""),
+        grade: String(lecture.grade || "")
+      }))
+    ];
+    const adminCenterStudents = allStudents
+      .filter(st => Boolean(st.is_center_student || st.center_code))
+      .map(st => ({
+        full_name: String(st.full_name || ""),
+        center_code: normalizeCenterCode(st.center_code || ""),
+        grade: String(st.grade || "")
+      }));
+    const resultEntryFormsHtml = `
+      <div class="card">
+        <h3 style="font-weight:900;margin-bottom:6px;">تسجيل درجة امتحان أو حصة</h3>
+        <p class="muted" style="font-size:.86rem;margin-bottom:14px;">اختر الصف والامتحان أو الحصة، ثم أدخل كود الطالب ودرجته من 20.</p>
+        <form method="post" action="/admin/save-recitation-result" id="adminAssessmentResultForm" class="grid2">
+          <input type="hidden" name="result_type" value="assessment" />
+          <div class="field"><label>الصف الدراسي *</label><select name="student_grade" id="adminAssessmentGrade" required><option value="">اختر الصف أولاً</option>${GRADES.map(grade => `<option value="${esc(grade)}">${esc(grade)}</option>`).join("")}</select></div>
+          <div class="field"><label>الامتحان / الحصة *</label><select name="assessment_id" id="adminAssessmentSelect" required><option value="">اختر الصف أولاً</option></select></div>
+          <div class="field"><label>كود طالب السنتر *</label><input name="student_code" required autocomplete="off" placeholder="MY123" /></div>
+          <div class="field"><label>الدرجة من 20 *</label><input name="score" type="number" min="0" max="20" step="0.5" required placeholder="مثال: 18" /></div>
+          <div id="adminAssessmentLookup" class="row" style="display:none;grid-column:1/-1;"></div>
+          <button type="submit" class="btn btn-blue" style="grid-column:1/-1;">حفظ الدرجة</button>
+        </form>
+      </div>
+      <div class="card">
+        <h3 style="font-weight:900;margin-bottom:6px;">إضافة درجة امتحان شامل</h3>
+        <p class="muted" style="font-size:.86rem;margin-bottom:14px;">يمكن تسجيل درجة أي امتحان شامل لطالب سنتر، مع تحديد اسمه ودرجته من 20.</p>
+        <form method="post" action="/admin/save-recitation-result" id="adminComprehensiveResultForm" class="grid2">
+          <input type="hidden" name="result_type" value="comprehensive" />
+          <div class="field"><label>الصف الدراسي *</label><select name="student_grade" id="adminComprehensiveGrade" required><option value="">اختر الصف</option>${GRADES.map(grade => `<option value="${esc(grade)}">${esc(grade)}</option>`).join("")}</select></div>
+          <div class="field"><label>اسم الامتحان الشامل *</label><input name="assessment_title" type="text" maxlength="100" required placeholder="مثال: امتحان شامل على الوحدة الأولى" /></div>
+          <div class="field"><label>كود طالب السنتر *</label><input name="student_code" required autocomplete="off" placeholder="MY123" /></div>
+          <div class="field"><label>الدرجة من 20 *</label><input name="score" type="number" min="0" max="20" step="0.5" required placeholder="مثال: 18" /></div>
+          <div id="adminComprehensiveLookup" class="row" style="display:none;grid-column:1/-1;"></div>
+          <button type="submit" class="btn btn-teal" style="grid-column:1/-1;">حفظ درجة الامتحان الشامل</button>
+        </form>
+      </div>
+      <script>
+        (function () {
+          const assessments = ${safeJsonForScript(adminResultAssessments)};
+          const students = ${safeJsonForScript(adminCenterStudents)};
+          function escapeHtml(value) {
+            return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+          }
+          function normalizeCode(raw) {
+            const value = String(raw || "").trim().toUpperCase();
+            if (/^MO\\d+$/.test(value) || value.startsWith("MY")) return value;
+            const digits = value.replace(/\\D/g, "").slice(0, 3);
+            return digits ? "MY" + digits : "";
+          }
+          function setupAssessmentForm(grade, select) {
+            grade.addEventListener("change", function () {
+              if (!grade.value) {
+                select.innerHTML = '<option value="">اختر الصف أولاً</option>';
+                return;
+              }
+              const matches = assessments.filter(item => !item.grade || item.grade === grade.value);
+              select.innerHTML = '<option value="">اختر الامتحان أو الحصة</option>' +
+                matches.map(item => '<option value="' + escapeHtml(item.type + ":" + item.id) + '">' +
+                  escapeHtml((item.type === "exam" ? "امتحان: " : "حصة: ") + item.title +
+                    (item.lecture_title && item.lecture_title !== item.title ? " — " + item.lecture_title : "") +
+                    (item.branch ? " • " + item.branch : "")) + '</option>').join("");
+              if (!matches.length) select.innerHTML = '<option value="">لا توجد امتحانات أو حصص لهذا الصف</option>';
+            });
+          }
+          function setupStudentLookup(grade, code, lookup) {
+            code.addEventListener("input", function () {
+              const normalized = normalizeCode(code.value);
+              lookup.style.display = normalized ? "flex" : "none";
+              const student = students.find(item => normalizeCode(item.center_code) === normalized);
+              lookup.innerHTML = student
+                ? '<div><strong>الطالب: ' + escapeHtml(student.full_name) + '</strong> — ' +
+                  escapeHtml(student.grade) + ' • ' + escapeHtml(student.center_code) +
+                  (grade.value && student.grade !== grade.value ? '<div class="msg-err" style="margin:8px 0 0;">الطالب ليس في الصف المختار.</div>' : '') + '</div>'
+                : (normalized ? '<div class="msg-err">لم يتم العثور على طالب سنتر بهذا الكود.</div>' : "");
+            });
+            grade.addEventListener("change", function () { code.dispatchEvent(new Event("input")); });
+          }
+          const assessmentGrade = document.getElementById("adminAssessmentGrade");
+          setupAssessmentForm(assessmentGrade, document.getElementById("adminAssessmentSelect"));
+          setupStudentLookup(assessmentGrade, document.querySelector('#adminAssessmentResultForm input[name="student_code"]'), document.getElementById("adminAssessmentLookup"));
+          setupStudentLookup(
+            document.getElementById("adminComprehensiveGrade"),
+            document.querySelector('#adminComprehensiveResultForm input[name="student_code"]'),
+            document.getElementById("adminComprehensiveLookup")
+          );
+        })();
+      </script>
+    `;
     const rows = allRecitationResults
       .filter(result => centerPhoneSet.has(String(result.student_phone || "")))
       .map(result => `
@@ -7657,15 +7885,16 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
           <div>
             <strong>${esc(result.student_name || "طالب")}</strong>
             <span class="pill pill-ok">كود: ${esc(result.student_code || "-")}</span>
-            <div class="muted" style="font-size:.82rem;margin-top:3px;">${esc(result.student_grade || "")} • ${esc(result.lecture_title || "الحصة")} • ${esc(result.updated_by || "التيم")}</div>
+            <div class="muted" style="font-size:.82rem;margin-top:3px;">${esc(result.student_grade || "")} • ${esc(result.assessment_title || result.lecture_title || "الحصة")} • ${esc(result.updated_by || "التيم")}</div>
           </div>
-          <div style="text-align:center;"><strong class="pill pill-ok" style="font-size:1.05rem;">${esc(result.score || "")}</strong><div class="muted" style="font-size:.74rem;margin-top:4px;">${esc((result.updated_at || "").slice(0, 10))}</div></div>
+          <div style="text-align:center;"><strong class="pill pill-ok" style="font-size:1.05rem;">${esc(result.score ?? "")}${result.total ? ` / ${esc(result.total)}` : ""}</strong><div class="muted" style="font-size:.74rem;margin-top:4px;">${esc((result.updated_at || "").slice(0, 10))}</div></div>
         </div>
       `).join("");
     sectionHtml = `
       <div class="card">
-        <h3 style="font-weight:900;margin-bottom:6px;">نتائج تسميع طلاب السنتر</h3>
-        <p class="muted" style="font-size:.85rem;margin-bottom:12px;">الدرجات المسجلة لكل طالب وحصة. التعديل والتسجيل متاحان من صلاحيات التيم.</p>
+        <h3 style="font-weight:900;margin-bottom:6px;">نتائج طلاب السنتر</h3>
+        <p class="muted" style="font-size:.85rem;margin-bottom:12px;">درجات الحصص والامتحانات والامتحانات الشاملة المسجلة لكل طالب.</p>
+        ${resultEntryFormsHtml}
         ${rows || `<p class="muted">لا توجد نتائج تسميع مسجلة بعد.</p>`}
       </div>
     `;
@@ -8491,12 +8720,13 @@ async function handleRequest(req, env) {
     const posts = teamSession?.can_forum ? await fsList(safeEnv, "forum_posts") : [];
     const needsStudents = Boolean(teamSession && (teamSession.can_attendance || teamSession.can_edit_students || teamSession.can_manage_results));
     const lectures = teamSession && (teamSession.can_attendance || teamSession.can_manage_results) ? await fsList(safeEnv, "lectures") : [];
+    const exams = teamSession?.can_manage_results ? await fsList(safeEnv, "exams") : [];
     const students = needsStudents ? await fsList(safeEnv, "students") : [];
     const supportThreads = teamSession?.can_support ? await fsList(safeEnv, "support_threads") : [];
     const codes = teamSession?.can_generate_codes ? await fsList(safeEnv, "codes") : [];
     const recitationResults = teamSession?.can_manage_results ? await fsList(safeEnv, "recitation_results") : [];
     return htmlRes(
-      renderLayout("بوابة تيم الأدمن", settings, student, isStaff, renderTeamStandalonePage(teamSession, posts, lectures, students, supportThreads, codes, recitationResults, teamSec, error, notice), {
+      renderLayout("بوابة تيم الأدمن", settings, student, isStaff, renderTeamStandalonePage(teamSession, posts, lectures, exams, students, supportThreads, codes, recitationResults, teamSec, error, notice), {
         showSupportWidget: false
       })
     );
@@ -8569,9 +8799,25 @@ async function handleRequest(req, env) {
       return redirectRes("/team?section=codes&error=" + encodeURIComponent("نوع الكود أو الفرع غير صالح."));
     }
     const count = Math.min(50, Math.max(1, Number(fd.get("count") || 1)));
+    let centerCodes = [];
+    if (type === "center") {
+      const [existingCodes, students] = await Promise.all([
+        fsList(safeEnv, "codes"),
+        fsList(safeEnv, "students")
+      ]);
+      const usedCodes = new Set([
+        ...existingCodes.filter(item => item.type === "center").map(item => normalizeCenterCode(item.code)),
+        ...students.map(item => normalizeCenterCode(item.center_code))
+      ].filter(Boolean));
+      try {
+        for (let i = 0; i < count; i++) centerCodes.push(generateCenterCodeMY(usedCodes));
+      } catch {
+        return redirectRes("/team?section=codes&error=" + encodeURIComponent("نفدت أكواد السنتر المتاحة بصيغة MY وثلاثة أرقام."));
+      }
+    }
     for (let i = 0; i < count; i++) {
       const codeStr = type === "center"
-        ? generateCenterCodeMO()
+        ? centerCodes[i]
         : ("BR-" + Math.random().toString(36).slice(2, 8).toUpperCase());
       const id = `${codeStr}_${Date.now()}_${i}`;
       await fsSet(safeEnv, "codes", id, {
@@ -8698,9 +8944,9 @@ async function handleRequest(req, env) {
     try { fd = await req.formData(); } catch { return redirectRes("/team?section=absence&error=" + encodeURIComponent("تعذر قراءة البيانات.")); }
     const lecId = String(fd.get("lecture_id") || "").trim();
     const rawCode = String(fd.get("center_code") || "").trim();
-    const normCode = normalizeMoCode(rawCode);
+    const normCode = normalizeCenterCode(rawCode);
 
-    if (!lecId || !normCode) {
+    if (!lecId || !isValidCenterCode(normCode)) {
       return redirectRes("/team?section=absence&error=" + encodeURIComponent("يرجى اختيار المحاضرة وإدخال الكود."));
     }
 
@@ -8749,44 +8995,68 @@ async function handleRequest(req, env) {
     if (!teamSession?.can_manage_results) return redirectRes("/team");
     let fd;
     try { fd = await req.formData(); } catch { return redirectRes("/team?section=results&error=" + encodeURIComponent("تعذر قراءة بيانات النتيجة.")); }
-    const lectureId = String(fd.get("lecture_id") || "").trim();
-    const studentCode = normalizeMoCode(fd.get("student_code") || "");
+    const resultType = String(fd.get("result_type") || "");
+    const assessmentValue = String(fd.get("assessment_id") || "").trim();
+    const studentCode = normalizeCenterCode(fd.get("student_code") || "");
     const studentGrade = String(fd.get("student_grade") || "").trim();
-    const score = String(fd.get("score") || "").trim().toUpperCase();
-    if (!lectureId || !studentCode || !GRADES.includes(studentGrade) || !RECITATION_GRADES.includes(score)) {
-      return redirectRes("/team?section=results&error=" + encodeURIComponent("راجع الصف والحصة وكود الطالب والتقدير من A إلى F."));
+    const scoreText = String(fd.get("score") || "").trim();
+    const score = Number(scoreText);
+    const assessmentTitleInput = String(fd.get("assessment_title") || "").trim();
+    const [assessmentType, assessmentId] = assessmentValue.split(":", 2);
+    if (!["assessment", "comprehensive"].includes(resultType) ||
+      (resultType === "assessment" && (!["exam", "lecture"].includes(assessmentType) || !assessmentId)) ||
+      (resultType === "comprehensive" && (!assessmentTitleInput || assessmentTitleInput.length > 100)) ||
+      !isValidCenterCode(studentCode) || !GRADES.includes(studentGrade) ||
+      !scoreText || !Number.isFinite(score) || score < 0 || score > 20) {
+      return redirectRes("/team?section=results&error=" + encodeURIComponent("راجع الصف وكود الطالب والامتحان والدرجة من 0 إلى 20."));
     }
-    const [lecture, students] = await Promise.all([
-      fsGet(safeEnv, "lectures", lectureId),
+    const [lecture, exam, students] = await Promise.all([
+      resultType === "assessment" && assessmentType === "lecture" ? fsGet(safeEnv, "lectures", assessmentId) : Promise.resolve(null),
+      resultType === "assessment" && assessmentType === "exam" ? fsGet(safeEnv, "exams", assessmentId) : Promise.resolve(null),
       fsList(safeEnv, "students")
     ]);
+    const linkedLecture = exam?.lecture_id ? await fsGet(safeEnv, "lectures", String(exam.lecture_id)) : null;
+    const targetLecture = lecture || linkedLecture;
+    const assessmentTitle = resultType === "comprehensive"
+      ? assessmentTitleInput
+      : String(exam?.title || lecture?.title || "");
+    const targetExists = resultType === "comprehensive" || Boolean(exam || lecture);
     const matchedStudent = students.find(item =>
       Boolean(item.is_center_student || item.center_code) &&
       String(item.center_code || "").trim().toUpperCase() === studentCode
     );
-    if (!lecture || !matchedStudent) {
-      return redirectRes("/team?section=results&error=" + encodeURIComponent("الحصة أو كود طالب السنتر غير موجود."));
+    if (!targetExists || !matchedStudent) {
+      return redirectRes("/team?section=results&error=" + encodeURIComponent("الامتحان أو الحصة أو كود طالب السنتر غير موجود."));
     }
     if (String(matchedStudent.grade || "") !== studentGrade ||
-      (lecture.grade && String(lecture.grade) !== studentGrade)) {
+      (targetLecture?.grade && String(targetLecture.grade) !== studentGrade)) {
       return redirectRes("/team?section=results&error=" + encodeURIComponent("الطالب أو الحصة لا يطابق الصف المختار."));
     }
-    const resultId = `${lectureId}_${normalizePhone(matchedStudent.phone)}`;
+    const studentPhone = normalizePhone(matchedStudent.phone);
+    const resultId = resultType === "comprehensive"
+      ? `comprehensive_${studentPhone}_${(await sha256(assessmentTitle.toLowerCase())).slice(0, 20)}`
+      : assessmentType === "exam"
+        ? `exam_${assessmentId}_${studentPhone}`
+        : `${assessmentId}_${studentPhone}`;
     const saved = await fsSet(safeEnv, "recitation_results", resultId, {
-      student_phone: normalizePhone(matchedStudent.phone),
+      student_phone: studentPhone,
       student_code: studentCode,
       student_name: String(matchedStudent.full_name || ""),
       student_grade: studentGrade,
-      lecture_id: lectureId,
-      lecture_title: String(lecture.title || ""),
+      result_type: resultType === "comprehensive" ? "comprehensive" : assessmentType,
+      assessment_id: resultType === "assessment" ? assessmentId : "",
+      assessment_title: assessmentTitle,
+      lecture_id: String(targetLecture?.id || ""),
+      lecture_title: String(targetLecture?.title || ""),
       score,
+      total: 20,
       updated_by: String(teamSession.team_name || "التيم"),
       updated_at: new Date().toISOString()
     });
     if (!saved) {
       return redirectRes("/team?section=results&error=" + encodeURIComponent("تعذر حفظ نتيجة التسميع."));
     }
-    return redirectRes("/team?section=results&notice=" + encodeURIComponent(`تم حفظ تقدير ${score} للطالب ${matchedStudent.full_name} في ${lecture.title}.`));
+    return redirectRes("/team?section=results&notice=" + encodeURIComponent(`تم حفظ الدرجة ${score} من 20 للطالب ${matchedStudent.full_name} في ${assessmentTitle}.`));
   }
 
   if (path === "/team/revoke-student-lecture" && req.method === "POST") {
@@ -9019,7 +9289,7 @@ async function handleRequest(req, env) {
     const clientIp = req.headers.get("CF-Connecting-IP") || "unknown";
     let fd;
     try { fd = await req.formData(); } catch { return redirectRes("/student?tab=center&error=" + encodeURIComponent("تعذر قراءة بيانات الكود.")); }
-    const centerCode = normalizeMoCode(fd.get("center_code") || "");
+    const centerCode = normalizeCenterCode(fd.get("center_code") || "");
     const name = String(fd.get("name") || "").trim();
     const phone = normalizePhone(fd.get("phone") || "");
     const grade = String(fd.get("grade") || GRADES[0]).trim();
@@ -9030,6 +9300,9 @@ async function handleRequest(req, env) {
 
     if (!centerCode || !name || !phone || !parentPhone || !centerName || !password) {
       return redirectRes("/student?tab=center&error=" + encodeURIComponent("يرجى إدخال كود السنتر والاسم والهاتف وولي الأمر واسم السنتر وكلمة السر."));
+    }
+    if (!isValidCenterCode(centerCode)) {
+      return redirectRes("/student?tab=center&error=" + encodeURIComponent("كود السنتر الجديد يجب أن يكون MY متبوعاً بثلاثة أرقام."));
     }
     if (!isValidEgyptianPhone(phone) || !isValidEgyptianPhone(parentPhone)) {
       return redirectRes("/student?tab=center&error=" + encodeURIComponent("أدخل رقمَي هاتف مصريين صحيحين يبدأ كل منهما بـ 010 أو 011 أو 012 أو 015."));
@@ -9125,7 +9398,7 @@ async function handleRequest(req, env) {
     if (found.type === "center") {
       BRANCHES.forEach(b => setB.add(b));
       student.is_center_student = true;
-      student.center_code = normalizeMoCode(found.code);
+      student.center_code = normalizeCenterCode(found.code);
     } else if (found.branch) {
       setB.add(found.branch);
       activatedBranch = found.branch;
@@ -9588,6 +9861,74 @@ async function handleRequest(req, env) {
     return redirectRes("/admin?section=forum&notice=" + encodeURIComponent("تم حذف الرسالة من المنتدى."));
   }
 
+  if (path === "/admin/save-recitation-result" && req.method === "POST") {
+    if (!isAdminAuthed) return redirectRes("/admin");
+    let fd;
+    try { fd = await req.formData(); } catch { return redirectRes("/admin?section=center_results&error=" + encodeURIComponent("تعذر قراءة بيانات النتيجة.")); }
+    const resultType = String(fd.get("result_type") || "");
+    const assessmentValue = String(fd.get("assessment_id") || "").trim();
+    const studentCode = normalizeCenterCode(fd.get("student_code") || "");
+    const studentGrade = String(fd.get("student_grade") || "").trim();
+    const scoreText = String(fd.get("score") || "").trim();
+    const score = Number(scoreText);
+    const assessmentTitleInput = String(fd.get("assessment_title") || "").trim();
+    const [assessmentType, assessmentId] = assessmentValue.split(":", 2);
+    if (!["assessment", "comprehensive"].includes(resultType) ||
+      (resultType === "assessment" && (!["exam", "lecture"].includes(assessmentType) || !assessmentId)) ||
+      (resultType === "comprehensive" && (!assessmentTitleInput || assessmentTitleInput.length > 100)) ||
+      !isValidCenterCode(studentCode) || !GRADES.includes(studentGrade) ||
+      !scoreText || !Number.isFinite(score) || score < 0 || score > 20) {
+      return redirectRes("/admin?section=center_results&error=" + encodeURIComponent("راجع الصف وكود الطالب والامتحان والدرجة من 0 إلى 20."));
+    }
+    const [lecture, exam, students] = await Promise.all([
+      resultType === "assessment" && assessmentType === "lecture" ? fsGet(safeEnv, "lectures", assessmentId) : Promise.resolve(null),
+      resultType === "assessment" && assessmentType === "exam" ? fsGet(safeEnv, "exams", assessmentId) : Promise.resolve(null),
+      fsList(safeEnv, "students")
+    ]);
+    const linkedLecture = exam?.lecture_id ? await fsGet(safeEnv, "lectures", String(exam.lecture_id)) : null;
+    const targetLecture = lecture || linkedLecture;
+    const assessmentTitle = resultType === "comprehensive"
+      ? assessmentTitleInput
+      : String(exam?.title || lecture?.title || "");
+    const targetExists = resultType === "comprehensive" || Boolean(exam || lecture);
+    const matchedStudent = students.find(item =>
+      Boolean(item.is_center_student || item.center_code) &&
+      String(item.center_code || "").trim().toUpperCase() === studentCode
+    );
+    if (!targetExists || !matchedStudent) {
+      return redirectRes("/admin?section=center_results&error=" + encodeURIComponent("الامتحان أو الحصة أو كود طالب السنتر غير موجود."));
+    }
+    if (String(matchedStudent.grade || "") !== studentGrade ||
+      (targetLecture?.grade && String(targetLecture.grade) !== studentGrade)) {
+      return redirectRes("/admin?section=center_results&error=" + encodeURIComponent("الطالب أو الحصة لا يطابق الصف المختار."));
+    }
+    const studentPhone = normalizePhone(matchedStudent.phone);
+    const resultId = resultType === "comprehensive"
+      ? `comprehensive_${studentPhone}_${(await sha256(assessmentTitle.toLowerCase())).slice(0, 20)}`
+      : assessmentType === "exam"
+        ? `exam_${assessmentId}_${studentPhone}`
+        : `${assessmentId}_${studentPhone}`;
+    const saved = await fsSet(safeEnv, "recitation_results", resultId, {
+      student_phone: studentPhone,
+      student_code: studentCode,
+      student_name: String(matchedStudent.full_name || ""),
+      student_grade: studentGrade,
+      result_type: resultType === "comprehensive" ? "comprehensive" : assessmentType,
+      assessment_id: resultType === "assessment" ? assessmentId : "",
+      assessment_title: assessmentTitle,
+      lecture_id: String(targetLecture?.id || ""),
+      lecture_title: String(targetLecture?.title || ""),
+      score,
+      total: 20,
+      updated_by: "الأدمن",
+      updated_at: new Date().toISOString()
+    });
+    if (!saved) {
+      return redirectRes("/admin?section=center_results&error=" + encodeURIComponent("تعذر حفظ النتيجة."));
+    }
+    return redirectRes("/admin?section=center_results&notice=" + encodeURIComponent(`تم حفظ الدرجة ${score} من 20 للطالب ${matchedStudent.full_name} في ${assessmentTitle}.`));
+  }
+
   if (path === "/admin/generate-codes" && req.method === "POST") {
     let fd;
     try { fd = await req.formData(); } catch { return redirectRes("/admin?section=codes&error=" + encodeURIComponent("تعذر قراءة البيانات.")); }
@@ -9598,9 +9939,26 @@ async function handleRequest(req, env) {
       return redirectRes("/admin?section=codes&error=" + encodeURIComponent("نوع الكود أو الفرع غير صالح."));
     }
 
+    let centerCodes = [];
+    if (type === "center") {
+      const [existingCodes, students] = await Promise.all([
+        fsList(safeEnv, "codes"),
+        fsList(safeEnv, "students")
+      ]);
+      const usedCodes = new Set([
+        ...existingCodes.filter(item => item.type === "center").map(item => normalizeCenterCode(item.code)),
+        ...students.map(item => normalizeCenterCode(item.center_code))
+      ].filter(Boolean));
+      try {
+        for (let i = 0; i < count; i++) centerCodes.push(generateCenterCodeMY(usedCodes));
+      } catch {
+        return redirectRes("/admin?section=codes&error=" + encodeURIComponent("نفدت أكواد السنتر المتاحة بصيغة MY وثلاثة أرقام."));
+      }
+    }
+
     for (let i = 0; i < count; i++) {
       const codeStr = type === "center"
-        ? generateCenterCodeMO()
+        ? centerCodes[i]
         : ("BR-" + Math.random().toString(36).slice(2, 8).toUpperCase());
       const id = `${codeStr}_${Date.now()}_${i}`;
       await fsSet(safeEnv, "codes", id, {
@@ -9881,7 +10239,10 @@ async function handleRequest(req, env) {
     if (parentPhone === newPhone) {
       return redirectRes("/admin?section=students&error=" + encodeURIComponent("رقم ولي الأمر يجب أن يختلف عن رقم الطالب."));
     }
-    const centerCode = normalizeMoCode(fd.get("center_code") || "");
+    const centerCode = normalizeCenterCode(fd.get("center_code") || "");
+    if (centerCode && !isValidCenterCode(centerCode)) {
+      return redirectRes("/admin?section=students&error=" + encodeURIComponent("كود السنتر الجديد يجب أن يكون MY متبوعاً بثلاثة أرقام."));
+    }
     const newPassword = String(fd.get("password") || "").trim();
 
     student.full_name = fullName;
