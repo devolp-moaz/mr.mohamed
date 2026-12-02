@@ -578,6 +578,32 @@ function isDirectVideoUrl(videoUrl) {
   }
 }
 
+function getPdfViewerUrl(raw) {
+  const sourceUrl = getVideoSourceUrl(raw);
+  if (!sourceUrl) return "";
+  try {
+    const url = new URL(sourceUrl);
+    if (url.protocol !== "https:") return "";
+    const hostname = url.hostname.toLowerCase();
+    if (hostname === "drive.google.com") {
+      const fileId = url.pathname.match(/^\/file\/d\/([A-Za-z0-9_-]+)(?:\/(?:view|preview|edit))?\/?$/)?.[1] ||
+        url.searchParams.get("id") || "";
+      return /^[A-Za-z0-9_-]+$/.test(fileId)
+        ? `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`
+        : "";
+    }
+    return /\.pdf$/i.test(url.pathname) || url.searchParams.get("format")?.toLowerCase() === "pdf"
+      ? url.toString()
+      : "";
+  } catch {
+    return "";
+  }
+}
+
+function isPdfUrl(raw) {
+  return Boolean(getPdfViewerUrl(raw));
+}
+
 function getVideoSourceUrl(raw) {
   let value = String(raw || "").trim();
   if (!value) return "";
@@ -605,6 +631,13 @@ function isYoutubeUrl(raw) {
   }
 }
 
+function extractYoutubeId(raw) {
+  const sourceUrl = getVideoSourceUrl(raw);
+  if (!sourceUrl) return "";
+  const match = sourceUrl.match(/(?:v=|\/embed\/|\/shorts\/|youtu\.be\/)([A-Za-z0-9_-]{11})/i);
+  return match ? match[1] : "";
+}
+
 function isVdoCipherUrl(videoUrl) {
   if (!/^https:\/\//i.test(String(videoUrl || "").trim())) return false;
   try {
@@ -617,9 +650,13 @@ function isVdoCipherUrl(videoUrl) {
 
 function isSupportedVideoSource(raw) {
   const sourceUrl = getVideoSourceUrl(raw);
-  return Boolean(sourceUrl) &&
-    !isYoutubeUrl(sourceUrl) &&
-    (isVdoCipherUrl(sourceUrl) || isDirectVideoUrl(sourceUrl));
+  if (!sourceUrl) return false;
+  if (isYoutubeUrl(sourceUrl)) return Boolean(extractYoutubeId(sourceUrl));
+  return isVdoCipherUrl(sourceUrl) || isDirectVideoUrl(sourceUrl);
+}
+
+function isSupportedLectureResource(raw) {
+  return isSupportedVideoSource(raw) || isPdfUrl(raw);
 }
 
 function sortLectures(list) {
@@ -3105,6 +3142,8 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       border: 1.5px solid var(--bdr); user-select: none; box-shadow: var(--shadow-md);
     }
     .secure-player-box video, .secure-player-box iframe { width: 100%; height: 100%; min-height: 100%; display: block; border: none; }
+    .secure-pdf-box { height: clamp(440px, 72vh, 900px); aspect-ratio: auto; background: #fff; }
+    .secure-pdf-box iframe { background: #fff; }
     .secure-player-box:fullscreen {
       width: 100vw;
       height: 100vh;
@@ -5104,7 +5143,18 @@ function renderStudentDash(settings, student, state) {
 
   function buildPlayerFromUrl(videoUrl, lectureId = "", customItemIndex = -1) {
     const cleanUrl = getVideoSourceUrl(videoUrl);
-    if (!cleanUrl || isYoutubeUrl(cleanUrl)) return "";
+    if (!cleanUrl) return "";
+
+    const pdfViewerUrl = getPdfViewerUrl(cleanUrl);
+    if (pdfViewerUrl) {
+      return `<iframe title="عارض ملف PDF" src="${esc(pdfViewerUrl)}" loading="lazy" referrerpolicy="no-referrer" allowfullscreen></iframe>`;
+    }
+
+    if (isYoutubeUrl(cleanUrl)) {
+      const youtubeId = extractYoutubeId(cleanUrl);
+      if (!youtubeId) return "";
+      return `<iframe title="مشغل الفيديو" src="https://www.youtube-nocookie.com/embed/${esc(youtubeId)}?controls=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&fs=1&hl=ar&cc_lang_pref=ar" allow="encrypted-media; fullscreen" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation"></iframe>`;
+    }
 
     if (isVdoCipherUrl(cleanUrl)) {
       return `<iframe title="مشغل الفيديو" src="${esc(cleanUrl)}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
@@ -5123,7 +5173,7 @@ function renderStudentDash(settings, student, state) {
   function buildPlayerEmbed(lec) {
     const html = buildPlayerFromUrl(lec.video_url, lec.id);
     if (html) return html;
-    return `<div class="msg-err" style="margin:0;">${lec.video_url ? "هذا الفيديو غير متاح للتشغيل داخل المنصة." : "لم تتم إضافة فيديو لهذه المحاضرة بعد."}</div>`;
+    return `<div class="msg-err" style="margin:0;">${lec.video_url ? "هذا الرابط غير متاح للعرض داخل المنصة." : "لم تتم إضافة محتوى لهذه المحاضرة بعد."}</div>`;
   }
 
   const courseCardSettings = settings.course_cards || {};
@@ -5340,15 +5390,16 @@ function renderStudentDash(settings, student, state) {
                               ${itemNote ? `<p class="muted" style="font-size:0.9rem; margin-bottom:10px;">${esc(itemNote)}</p>` : ""}
                               ${itemImg ? `<img class="ticket-img-thumb" src="${esc(itemImg)}" alt="${esc(itemTitle)}" onerror="this.style.display='none';" style="margin-bottom:10px;" />` : ""}
                               ${playerHtml ? `
-                                <div class="secure-player-box">
+                                <div class="secure-player-box ${isPdfUrl(itemUrl) ? "secure-pdf-box" : ""}">
                                   <div class="watermark-layer">
                                     <span class="watermark-tag">${esc(wmText)}</span>
                                   </div>
                                   ${playerHtml}
-                                  <button type="button" class="player-size-btn" title="تكبير أو تصغير الفيديو" aria-label="تكبير أو تصغير الفيديو">⛶</button>
+                                  <button type="button" class="player-size-btn" title="تكبير أو تصغير المحتوى" aria-label="تكبير أو تصغير المحتوى">⛶</button>
                                 </div>
                               ` : ""}
-                              ${itemUrl && !playerHtml ? `<div class="msg-err" style="margin:0;">هذا الفيديو غير متاح للتشغيل داخل المنصة.</div>` : ""}
+                              ${itemUrl && isPdfUrl(itemUrl) ? `<a class="btn btn-out btn-sm" href="${esc(getPdfViewerUrl(itemUrl))}" target="_blank" rel="noopener noreferrer" style="margin-top:8px;">فتح ملف PDF في نافذة جديدة</a>` : ""}
+                              ${itemUrl && !playerHtml ? `<div class="msg-err" style="margin:0;">تعذر عرض هذا الرابط. لملفات Google Drive، تأكد من تفعيل مشاركة «أي شخص لديه الرابط».</div>` : ""}
                               <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
                                 ${hw
                                   ? (hwSub
@@ -7132,7 +7183,7 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
             <div class="field"><label>الصف الدراسي</label><select name="grade">${GRADES.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join("")}</select></div>
             <div class="field"><label>الشعبة</label><select name="track">${TRACKS.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}</select></div>
             <div class="field"><label>رقم ترتيب الدرس في الفرع</label><input name="order_num" type="number" min="1" value="${allLectures.length + 1}" /></div>
-            <div class="field"><label>رابط VdoCipher أو ملف فيديو مباشر عبر HTTPS (اختياري إذا أضفت عناصر بالأسفل)</label><input name="video_url" type="url" placeholder="https://player.vdocipher.com/v2/..." /></div>
+            <div class="field"><label>رابط فيديو أو ملف PDF من الويب أو Google Drive (اختياري إذا أضفت عناصر بالأسفل)</label><input name="video_url" type="url" placeholder="https://.../file.pdf أو رابط Google Drive" /></div>
           </div>
 
           <div style="margin-top:10px; margin-bottom:8px;">
@@ -7191,8 +7242,8 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
                 '<div class="field"><label>اسم العنصر (مثلاً: الكتاب، الشرح، المذاكرة، حل المقالي، حل الكتب)</label>' +
                   '<input type="text" class="c-item-title" value="' + defaultTitle.replace(/"/g, "&quot;") + '" placeholder="اكتب اسم العنصر..." required />' +
                 '</div>' +
-                '<div class="field"><label>رابط VdoCipher أو ملف فيديو مباشر عبر HTTPS (اختياري)</label>' +
-                  '<input type="url" class="c-item-url" placeholder="https://player.vdocipher.com/v2/..." />' +
+                '<div class="field"><label>رابط فيديو أو ملف PDF من الويب أو Google Drive (اختياري)</label>' +
+                  '<input type="url" class="c-item-url" placeholder="https://.../file.pdf أو رابط Google Drive" />' +
                 '</div>' +
               '</div>' +
               '<div class="field"><label>شرح / ملاحظات تظهر للطالب عند الضغط على عرض</label>' +
@@ -10025,12 +10076,12 @@ async function handleRequest(req, env) {
       if (Array.isArray(parsed)) customItems = parsed;
     } catch {}
 
-    const submittedVideoUrls = [
+    const submittedResourceUrls = [
       videoUrl,
       ...customItems.map(item => String(item?.url || "").trim())
     ].filter(Boolean);
-    if (submittedVideoUrls.some(video => !isSupportedVideoSource(video))) {
-      return redirectRes("/admin?section=lectures&error=" + encodeURIComponent("مصدر الفيديو غير مدعوم. استخدم مشغل VdoCipher أو ملف فيديو مباشر عبر HTTPS."));
+    if (submittedResourceUrls.some(resource => !isSupportedLectureResource(resource))) {
+      return redirectRes("/admin?section=lectures&error=" + encodeURIComponent("الرابط غير مدعوم. استخدم فيديو صالحاً أو ملف PDF مباشر عبر HTTPS أو رابط Google Drive لملف PDF."));
     }
 
     if (title) {
