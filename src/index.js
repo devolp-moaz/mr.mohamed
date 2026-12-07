@@ -3521,45 +3521,196 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       font-weight: 800;
     }
     .footer-admin-menu a:hover { background: var(--surface-soft); color: var(--accent); }
-    body button,
-    body .btn {
-      border: 5px solid #71380e !important;
-      border-radius: 30px !important;
-      background: #b85c16 !important;
+    :root {
+      --bg: #f2f5fb;
+      --surface: #ffffff;
+      --surface-soft: #eaf0fa;
+      --txt: #18243a;
+      --muted: #64748b;
+      --accent: #4968e8;
+      --accent-dark: #3048b8;
+      --accent-2: #43c6b5;
+      --err: #dc4560;
+      --bdr: rgba(57, 82, 157, 0.16);
+      --thuluth-color: rgba(73, 104, 232, 0.04);
+      --shadow-sm: 0 8px 22px rgba(36, 55, 107, 0.08);
+      --shadow-md: 0 16px 38px rgba(36, 55, 107, 0.11);
+      --shadow-lg: 0 24px 60px rgba(36, 55, 107, 0.16);
+    }
+    body.dark {
+      --bg: #101729;
+      --surface: #18233a;
+      --surface-soft: #202e49;
+      --txt: #f1f5ff;
+      --muted: #a5b2ca;
+      --accent: #8ba0ff;
+      --accent-dark: #536be0;
+      --accent-2: #5bd8c5;
+      --err: #ff8293;
+      --bdr: rgba(157, 174, 255, 0.18);
+      --thuluth-color: rgba(139, 160, 255, 0.08);
+      --shadow-sm: 0 8px 22px rgba(0, 0, 0, 0.22);
+      --shadow-md: 0 16px 38px rgba(0, 0, 0, 0.28);
+      --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.38);
+    }
+    body:not(.dark) {
+      background:
+        radial-gradient(ellipse at 12% 8%, rgba(108, 132, 255, 0.12), transparent 28rem),
+        radial-gradient(ellipse at 88% 40%, rgba(67, 198, 181, 0.10), transparent 26rem),
+        linear-gradient(145deg, #f8faff, #edf2fb 62%, #f7f9fd);
+    }
+    body.dark {
+      background:
+        radial-gradient(ellipse at 12% 8%, rgba(83, 107, 224, 0.18), transparent 28rem),
+        radial-gradient(ellipse at 88% 40%, rgba(67, 198, 181, 0.08), transparent 26rem),
+        var(--bg);
+    }
+    .topbar {
+      border-bottom-color: var(--bdr);
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      box-shadow: 0 8px 28px rgba(36, 55, 107, 0.08);
+    }
+    .brand-logo-badge {
+      border-radius: 21px;
+      background: linear-gradient(145deg, #3048b8, #4968e8 62%, #43c6b5);
+      box-shadow: 0 12px 28px rgba(73, 104, 232, 0.25);
+    }
+    .card,
+    .right-drawer,
+    .landing-hero-card,
+    .course-card,
+    .student-detail-box,
+    .q-builder-card,
+    .landing-feature,
+    .admin-table-wrap,
+    .support-chat-window,
+    .arabic-ai-window {
+      border-color: var(--bdr);
+      border-radius: 22px;
+      box-shadow: var(--shadow-md);
+    }
+    .admin-page-head,
+    .team-hero,
+    .forum-board-hero {
+      border-color: rgba(173, 190, 255, 0.28);
+      background:
+        radial-gradient(circle at 5% 110%, rgba(67, 198, 181, 0.22), transparent 18rem),
+        radial-gradient(circle at 92% 0%, rgba(139, 160, 255, 0.22), transparent 18rem),
+        linear-gradient(120deg, #182541, #3048a2 58%, #315e8c);
+      box-shadow: 0 20px 46px rgba(35, 54, 117, 0.2);
+    }
+    .site-footer {
+      border-top: 1px solid rgba(173, 190, 255, 0.18);
+      background: linear-gradient(130deg, #17223b, #253b70 65%, #1c5860);
+    }
+    body.dark .topbar {
+      border-bottom-color: var(--bdr);
+      background: rgba(18, 27, 46, 0.9);
+    }
+    body.dark .btn-blue,
+    body.dark .btn-teal {
+      background: linear-gradient(135deg, #536be0, #354cae) !important;
+    }
+    body.dark .btn-gold {
+      background: linear-gradient(135deg, #43c6b5, #229c9b) !important;
+      color: #082f36 !important;
+    }
+    body.dark .btn-out {
+      background: var(--surface) !important;
+      color: var(--txt) !important;
+    }
+    #adminShell .right-drawer {
+      border-color: rgba(173, 190, 255, 0.2);
+      background:
+        radial-gradient(circle at 100% 0%, rgba(67, 198, 181, 0.16), transparent 14rem),
+        linear-gradient(165deg, #17223b, #253b70 66%, #1c5860);
+    }
+    .admin-shell .kpi-card,
+    .team-workspace .kpi-card {
+      background: linear-gradient(140deg, #344da9, #347e91);
+    }
+    .admin-shell .kpi-card.gold-kpi,
+    .team-workspace .kpi-card.gold-kpi {
+      background: linear-gradient(140deg, #277e82, #43b7ad);
+    }
+    .footer-dev-line { color: rgba(241, 245, 255, 0.74); }
+    .footer-dev-trigger {
+      color: #8de8da;
+      border: 0 !important;
+      border-radius: 0 !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      text-shadow: none !important;
+      transition: none !important;
+    }
+    .footer-dev-trigger:hover {
+      color: #b9fff4;
+      text-decoration: underline;
+      transform: none !important;
+      animation: none !important;
+    }
+    body button:not(.footer-dev-trigger),
+    body .btn:not(.footer-dev-trigger) {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.2) !important;
+      border-radius: 14px !important;
+      background: linear-gradient(135deg, #4968e8, #3048b8) !important;
       color: #fff !important;
-      box-shadow:
-        inset 6px 6px 10px rgba(255, 255, 255, 0.35),
-        inset -6px -6px 10px rgba(0, 0, 0, 0.3),
-        2px 2px 10px rgba(0, 0, 0, 0.3),
-        -2px -2px 10px rgba(255, 255, 255, 0.35) !important;
-      text-shadow: 1px 1px 1px rgba(255, 255, 255, 0.25), -1px -1px 1px rgba(0, 0, 0, 0.4);
-      transition: box-shadow 0.2s ease, transform 0.18s ease;
+      box-shadow: 0 8px 20px rgba(57, 79, 181, 0.22) !important;
+      text-shadow: none !important;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease !important;
     }
-    body button.btn-sm,
-    body .btn.btn-sm { border-width: 3px !important; }
-    body button::after { display: none; }
-    body .btn::after { display: none; }
-    body button:not(:disabled):hover,
-    body .btn:hover {
-      transform: translateY(-4px) !important;
-      filter: none;
-      box-shadow:
-        inset 6px 6px 10px rgba(255, 255, 255, 0.4),
-        inset -6px -6px 10px rgba(0, 0, 0, 0.25),
-        3px 4px 12px rgba(0, 0, 0, 0.32),
-        -2px -2px 10px rgba(255, 255, 255, 0.4) !important;
+    body .btn-out:not(.footer-dev-trigger) {
+      border-color: var(--bdr) !important;
+      background: var(--surface) !important;
+      color: var(--txt) !important;
+      box-shadow: var(--shadow-sm) !important;
     }
-    body button:not(:disabled):active,
-    body .btn:active {
-      transform: translateY(-1px) scale(0.97) !important;
-      box-shadow:
-        inset 2px 2px 1px rgba(0, 0, 0, 0.3),
-        inset -2px -2px 1px rgba(255, 255, 255, 0.5) !important;
+    body .btn-red:not(.footer-dev-trigger) {
+      background: linear-gradient(135deg, #f06b7d, #cf3455) !important;
+      box-shadow: 0 8px 20px rgba(207, 52, 85, 0.2) !important;
+    }
+    body .btn-gold:not(.footer-dev-trigger) {
+      background: linear-gradient(135deg, #43c6b5, #229c9b) !important;
+      color: #082f36 !important;
+    }
+    body button:not(.footer-dev-trigger):not(:disabled):hover,
+    body .btn:not(.footer-dev-trigger):hover {
+      animation: buttonHoverMotion 0.34s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+      filter: brightness(1.08);
+      box-shadow: 0 13px 28px rgba(57, 79, 181, 0.3) !important;
+    }
+    body button:not(.footer-dev-trigger):not(:disabled):active,
+    body .btn:not(.footer-dev-trigger):active {
+      transform: translateY(1px) scale(0.97) !important;
+      filter: brightness(0.96);
+    }
+    @keyframes buttonHoverMotion {
+      0% { transform: translateY(0) scale(1); }
+      55% { transform: translateY(-5px) scale(1.035); }
+      100% { transform: translateY(-2px) scale(1.015); }
     }
     body button:focus-visible,
     body .btn:focus-visible {
-      outline: 3px solid #ffd08a;
+      outline: 3px solid var(--accent-2);
       outline-offset: 3px;
+    }
+    body input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    body select,
+    body textarea {
+      border-color: var(--bdr);
+      border-radius: 12px;
+    }
+    body input:focus,
+    body select:focus,
+    body textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      body button:not(.footer-dev-trigger):hover,
+      body .btn:not(.footer-dev-trigger):hover { animation: none; }
     }
   </style>
 </head>
