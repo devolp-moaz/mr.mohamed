@@ -1601,16 +1601,80 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     }
     .brand-logo-badge img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .forum-question-text { color: var(--txt); white-space: pre-wrap; overflow-wrap: anywhere; }
-    .forum-admin-reply { color: #c62828; white-space: pre-wrap; overflow-wrap: anywhere; }
-    body.dark .forum-admin-reply { color: #ff7777; }
+    .forum-admin-reply { color: var(--txt); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 2; }
     .forum-sender-tag { font-size: 0.74rem; font-weight: 900; }
     .forum-student-tag { color: var(--accent); }
-    .forum-team-tag { color: #c62828; }
-    body.dark .forum-team-tag { color: #ff7777; }
-    .forum-post-card { border-radius: 20px; border: 1px solid var(--bdr); background: var(--surface); padding: 18px; box-shadow: var(--shadow-sm); }
-    .forum-post-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding-bottom:10px; border-bottom:1px solid var(--bdr); }
-    .forum-question-text { margin:12px 0 !important; padding:13px 15px; border-radius:14px; background:var(--surface-soft); line-height:1.9; }
-    .forum-reply-panel { margin-top:12px; padding:13px 15px; border-radius:14px; background:var(--surface-soft); border-right:4px solid #c62828; }
+    .forum-team-tag { color: #167451; }
+    body.dark .forum-team-tag { color: #73d6a6; }
+    .row.forum-post-card {
+      position: relative;
+      display: block;
+      overflow: hidden;
+      border: 1px solid var(--bdr);
+      border-radius: 22px;
+      background: linear-gradient(145deg, var(--surface), color-mix(in srgb, var(--surface-soft) 45%, var(--surface)));
+      padding: clamp(16px, 2.4vw, 24px);
+      margin-top: 0;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .forum-post-card::before {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0;
+      width: 4px;
+      background: linear-gradient(180deg, #1b5b54, #b38b4e);
+      content: "";
+    }
+    .forum-post-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-bottom:13px; border-bottom:1px solid var(--bdr); }
+    .forum-question-text { margin:14px 0 !important; padding:15px 17px; border:1px solid var(--bdr); border-radius:16px; background:color-mix(in srgb, var(--surface-soft) 78%, var(--surface)); line-height:2; }
+    .forum-reply-panel { margin-top:14px; padding:15px 17px; border:1px solid color-mix(in srgb, #167451 22%, var(--bdr)); border-right:4px solid #167451; border-radius:16px; background:color-mix(in srgb, #167451 7%, var(--surface)); }
+    body.dark .forum-reply-panel { border-color:rgba(115, 214, 166, 0.22); border-right-color:#73d6a6; background:rgba(115, 214, 166, 0.08); }
+    .forum-board-hero {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      overflow: hidden;
+      margin-bottom: 18px;
+      padding: clamp(20px, 4vw, 30px);
+      border: 1px solid rgba(225, 198, 142, 0.28);
+      border-radius: 24px;
+      background:
+        radial-gradient(circle at 8% 15%, rgba(225, 198, 142, 0.24), transparent 30%),
+        linear-gradient(125deg, #102d39, #1b5b54 72%, #286e62);
+      color: #fff;
+      box-shadow: 0 18px 42px rgba(16, 45, 57, 0.2);
+    }
+    .forum-board-icon { display:grid; flex:0 0 58px; width:58px; height:58px; place-items:center; border:1px solid rgba(255,255,255,.25); border-radius:18px; background:rgba(255,255,255,.12); font-size:1.7rem; }
+    .forum-board-copy { flex:1; min-width:0; }
+    .forum-board-eyebrow { color:#e1c68e; font-size:.78rem; font-weight:900; }
+    .forum-board-title { margin-top:2px; font-size:clamp(1.2rem, 3vw, 1.65rem); font-weight:900; line-height:1.5; }
+    .forum-board-description { margin-top:4px; color:rgba(255,255,255,.82); font-size:.86rem; line-height:1.8; }
+    .forum-board-branch { flex:0 0 auto; padding:8px 13px; border:1px solid rgba(225,198,142,.4); border-radius:999px; background:rgba(0,0,0,.12); color:#fff; font-size:.82rem; font-weight:900; }
+    .forum-branch-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+    .forum-compose-card { margin-bottom:18px; border-top:4px solid var(--accent); }
+    .forum-compose-heading { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+    .forum-compose-heading-icon { display:grid; width:40px; height:40px; flex:0 0 40px; place-items:center; border-radius:13px; background:var(--surface-soft); font-size:1.2rem; }
+    .forum-feed-card { padding:clamp(16px, 2.5vw, 24px); }
+    .forum-feed-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+    .forum-post-count { padding:5px 11px; border:1px solid var(--bdr); border-radius:999px; background:var(--surface-soft); color:var(--accent); font-size:.78rem; font-weight:900; }
+    .forum-post-list { display:grid; gap:14px; }
+    .forum-empty-state { display:grid; justify-items:center; gap:8px; padding:30px 16px; border:1px dashed var(--bdr); border-radius:18px; text-align:center; }
+    .forum-empty-state > span { font-size:2rem; }
+    .student-forum-post:hover { transform:translateY(-2px); border-color:color-mix(in srgb, var(--accent) 40%, var(--bdr)); box-shadow:var(--shadow-md); }
+    .forum-post-author { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .forum-post-date { padding:4px 9px; border-radius:999px; background:var(--surface-soft); font-size:.74rem; }
+    .forum-reply-heading { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+    .forum-reply-icon { display:grid; width:34px; height:34px; flex:0 0 34px; place-items:center; border-radius:11px; background:rgba(22,116,81,.12); color:#167451; font-weight:900; }
+    body.dark .forum-reply-icon { background:rgba(115,214,166,.14); color:#73d6a6; }
+    .forum-reply-author { margin-top:1px; color:var(--muted); font-size:.76rem; }
+    .forum-pending-reply { display:flex; align-items:center; gap:8px; margin-top:13px; padding:10px 13px; border:1px dashed var(--bdr); border-radius:13px; color:var(--muted); font-size:.82rem; font-weight:700; }
+    @media (max-width: 600px) {
+      .forum-board-hero { align-items:flex-start; flex-wrap:wrap; gap:12px; }
+      .forum-board-icon { width:48px; height:48px; flex-basis:48px; border-radius:15px; font-size:1.4rem; }
+      .forum-board-branch { margin-inline-start:60px; }
+    }
     .forum-reply-form { align-items:center; padding-top:10px; border-top:1px solid var(--bdr); }
     .forum-reply-form input[type="file"] { display:none !important; }
     .forum-attachment-picker { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:42px; padding:8px 13px; border:1px solid var(--bdr); border-radius:12px; background:var(--surface-soft); color:var(--txt); cursor:pointer; font-weight:800; font-size:.82rem; }
@@ -3457,6 +3521,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       font-weight: 800;
     }
     .footer-admin-menu a:hover { background: var(--surface-soft); color: var(--accent); }
+    body button,
     body .btn {
       border: 5px solid #71380e !important;
       border-radius: 30px !important;
@@ -3468,12 +3533,15 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
         2px 2px 10px rgba(0, 0, 0, 0.3),
         -2px -2px 10px rgba(255, 255, 255, 0.35) !important;
       text-shadow: 1px 1px 1px rgba(255, 255, 255, 0.25), -1px -1px 1px rgba(0, 0, 0, 0.4);
-      transition: box-shadow 0.3s ease, transform 0.1s ease;
+      transition: box-shadow 0.2s ease, transform 0.18s ease;
     }
+    body button.btn-sm,
     body .btn.btn-sm { border-width: 3px !important; }
+    body button::after { display: none; }
     body .btn::after { display: none; }
+    body button:not(:disabled):hover,
     body .btn:hover {
-      transform: translateY(-2px);
+      transform: translateY(-4px) !important;
       filter: none;
       box-shadow:
         inset 6px 6px 10px rgba(255, 255, 255, 0.4),
@@ -3481,12 +3549,14 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
         3px 4px 12px rgba(0, 0, 0, 0.32),
         -2px -2px 10px rgba(255, 255, 255, 0.4) !important;
     }
+    body button:not(:disabled):active,
     body .btn:active {
-      transform: scale(0.98);
+      transform: translateY(-1px) scale(0.97) !important;
       box-shadow:
         inset 2px 2px 1px rgba(0, 0, 0, 0.3),
         inset -2px -2px 1px rgba(255, 255, 255, 0.5) !important;
     }
+    body button:focus-visible,
     body .btn:focus-visible {
       outline: 3px solid #ffd08a;
       outline-offset: 3px;
@@ -5835,29 +5905,35 @@ function renderStudentDash(settings, student, state) {
 
   const forumBranchPosts = allForumPosts.filter(p => String(p.branch || "") === String(forumBranchParam));
   const forumPostsHtml = forumBranchPosts.map(p => `
-    <div class="row forum-post-card" style="display:block;">
+    <article class="row forum-post-card student-forum-post">
       <div class="forum-post-head">
-        <div>
-          <span class="forum-sender-tag forum-student-tag">سؤال طالب</span>
+        <div class="forum-post-author">
+          <span class="forum-sender-tag forum-student-tag">مشاركة طالب</span>
           <span class="pill pill-ok">${esc(p.branch)}</span>
-          <strong style="margin-right:6px;">${esc(p.student_name || "طالب")}</strong>
-          <span class="muted" style="font-size:0.8rem;">(${esc(p.student_grade || "")})</span>
+          <strong>${esc(p.student_name || "طالب")}</strong>
+          <span class="muted" style="font-size:0.8rem;">${esc(p.student_grade || "")}</span>
         </div>
-        <span class="muted" style="font-size:0.78rem;">${esc((p.created_at || "").slice(0, 16).replace("T", " "))}</span>
+        <time class="forum-post-date muted" datetime="${esc(p.created_at || "")}">${esc((p.created_at || "").slice(0, 16).replace("T", " "))}</time>
       </div>
-      <p class="forum-question-text" style="margin:8px 0; font-size:0.92rem; font-weight:700;">${esc(p.message || "")}</p>
-      ${p.image_url ? `<img class="ticket-img-thumb" src="${esc(p.image_url)}" alt="صورة المنتدى" onerror="this.style.display='none';" />` : ""}
+      <p class="forum-question-text">${esc(p.message || "")}</p>
+      ${p.image_url ? `<img class="ticket-img-thumb" src="${esc(p.image_url)}" alt="صورة مرفقة بالمشاركة" onerror="this.style.display='none';" />` : ""}
       ${p.reply || p.reply_image_url || p.reply_audio_url
-        ? `<div class="forum-reply-panel">
-            <div class="forum-sender-tag forum-team-tag" style="margin-bottom:8px;">رد ${esc(p.replied_by || "تيم الإدارة")}</div>
+        ? `<section class="forum-reply-panel" aria-label="رسالة من المشرف">
+            <div class="forum-reply-heading">
+              <span class="forum-reply-icon" aria-hidden="true">✓</span>
+              <div>
+                <strong class="forum-sender-tag forum-team-tag">رسالة من المشرف</strong>
+                <div class="forum-reply-author">${esc(p.replied_by || "فريق الإدارة")}</div>
+              </div>
+            </div>
             ${p.reply ? `<div class="forum-admin-reply">${esc(p.reply)}</div>` : ""}
-            ${p.reply_image_url ? `<img class="ticket-img-thumb" src="${esc(p.reply_image_url)}" alt="صورة رد المساعد" />` : ""}
+            ${p.reply_image_url ? `<img class="ticket-img-thumb" src="${esc(p.reply_image_url)}" alt="صورة مرفقة برسالة المشرف" />` : ""}
             ${p.reply_audio_url ? `<audio class="student-listen-only" controls controlsList="nodownload noplaybackrate" disablePictureInPicture preload="none" src="${esc(p.reply_audio_url)}" oncontextmenu="return false" style="display:block; width:min(100%,520px); margin-top:8px;"></audio>` : ""}
-          </div>`
-        : `<div class="muted" style="font-size:0.8rem; margin-top:8px;">بانتظار رد تيم الأدمن...</div>`
+          </section>`
+        : `<div class="forum-pending-reply"><span aria-hidden="true">⏳</span> وصلت مشاركتك، وفي انتظار رد المشرف.</div>`
       }
-    </div>
-  `).join("") || `<p class="muted" style="margin-top:10px;">لا توجد منشورات في منتدى فرع (${esc(forumBranchParam)}) حتى الآن.</p>`;
+    </article>
+  `).join("") || `<div class="forum-empty-state"><span aria-hidden="true">💬</span><strong>لسه مفيش مشاركات في منتدى ${esc(forumBranchParam)}</strong><p class="muted">ابدأ الحوار بسؤالك أو بمعلومة مفيدة لزملائك.</p></div>`;
 
   const waTargetDigits = normalizeWaPhone(settings.admin_whatsapp || settings.vodafone_number || "01066329782");
   const discountLookupPayload = activeDiscounts.map(d => ({
@@ -5942,23 +6018,43 @@ function renderStudentDash(settings, student, state) {
     if (!forumBranchParam) {
       mainContentHtml = `
         <div class="card">
-          <h2 style="font-weight:900; margin-bottom:6px;">منتدى فروع اللغة العربية</h2>
+          <div class="forum-board-hero">
+            <div class="forum-board-icon" aria-hidden="true">💬</div>
+            <div class="forum-board-copy">
+              <span class="forum-board-eyebrow">مجتمع الطلاب</span>
+              <h2 class="forum-board-title">منتدى فروع اللغة العربية</h2>
+            </div>
+          </div>
           <div class="msg-err" style="margin-bottom:12px;">منتدى الفروع مغلق حتى تفعيل فرع واحد على الأقل.</div>
           <a class="btn btn-teal" href="/student?section=codes">ادخل كود التفعيل وافتح المنتدى</a>
         </div>
       `;
     } else {
     mainContentHtml = `
-      <div class="card">
-        <h2 style="font-weight:900; margin-bottom:6px;">منتدى فروع اللغة العربية</h2>
-        <p class="muted" style="font-size:0.88rem; margin-bottom:14px;">اكتب حتى 20 سؤالاً وأرفق 3 صور كحد أقصى كل 20 ساعة، وسيجيبك فريق الإدارة.</p>
+      <section class="forum-board-hero" aria-labelledby="studentForumTitle">
+        <div class="forum-board-icon" aria-hidden="true">💬</div>
+        <div class="forum-board-copy">
+          <span class="forum-board-eyebrow">مجتمع الطلاب • مساحة للسؤال والمشاركة</span>
+          <h2 class="forum-board-title" id="studentForumTitle">منتدى اللغة العربية</h2>
+          <p class="forum-board-description">شارك سؤالك، تابع إجابة المشرف، واستفد من نقاشات زملائك.</p>
+        </div>
+        <span class="forum-board-branch">فرع ${esc(forumBranchParam)}</span>
+      </section>
 
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+        <nav class="forum-branch-tabs" aria-label="اختيار فرع المنتدى">
           ${subscribedBranches.map(br => `
             <a class="btn ${br === forumBranchParam ? "btn-blue" : "btn-out"} btn-sm" href="/student?section=forum&forum_branch=${encodeURIComponent(br)}">منتدى ${esc(br)}</a>
           `).join("")}
-        </div>
+        </nav>
 
+      <section class="card forum-compose-card">
+        <div class="forum-compose-heading">
+          <span class="forum-compose-heading-icon" aria-hidden="true">✍️</span>
+          <div>
+            <h3 style="font-weight:900;">ابدأ مشاركة جديدة</h3>
+            <p class="muted" style="font-size:.82rem;">اكتب بوضوح، وسيرد المشرف على مشاركتك هنا.</p>
+          </div>
+        </div>
         <form method="post" action="/student/forum-post" id="studentForumForm">
           <input type="hidden" name="branch" value="${esc(forumBranchParam)}" />
           <input type="hidden" name="image_url" id="forumImageData" />
@@ -5972,14 +6068,20 @@ function renderStudentDash(settings, student, state) {
             <small class="muted">حتى 4 ميجابايت للصورة، وبحد أقصى 3 صور و20 مشاركة كل 20 ساعة.</small>
             <img id="forumImagePreview" class="ticket-img-thumb" style="display:none;" alt="معاينة صورة المنتدى" />
           </div>
-          <button type="submit" class="btn btn-blue">نشر في منتدى ${esc(forumBranchParam)}</button>
+          <button type="submit" class="btn btn-blue">نشر المشاركة</button>
         </form>
-      </div>
+      </section>
 
-      <div class="card">
-        <h3 style="font-weight:900;">مشاركات منتدى ${esc(forumBranchParam)}</h3>
-        ${forumPostsHtml}
-      </div>
+      <section class="card forum-feed-card" aria-labelledby="forumFeedTitle">
+        <div class="forum-feed-heading">
+          <div>
+            <h3 id="forumFeedTitle" style="font-weight:900;">مشاركات فرع ${esc(forumBranchParam)}</h3>
+            <p class="muted" style="font-size:.82rem; margin-top:3px;">الأسئلة والردود بين الطلاب والمشرفين.</p>
+          </div>
+          <span class="forum-post-count">${forumBranchPosts.length} مشاركة</span>
+        </div>
+        <div class="forum-post-list">${forumPostsHtml}</div>
+      </section>
 
       <script>
         (function () {
