@@ -731,6 +731,22 @@ function canStudentAccessLecture(student, lecture, lectures, exams, submissions)
   );
 }
 
+function examMatchesStudentGroup(exam, student) {
+  if (!exam || !student || !lectureMatchesStudentGroup(exam, student)) return false;
+  if (String(exam.exam_type || "") !== "comprehensive") return true;
+  const branches = Boolean(student.is_center_student || student.center_code)
+    ? BRANCHES
+    : (Array.isArray(student.branches) ? student.branches.map(String) : []);
+  return branches.includes(String(exam.branch || ""));
+}
+
+function canStudentAccessExam(student, exam, lectures, exams, submissions) {
+  if (!examMatchesStudentGroup(exam, student)) return false;
+  if (!exam.lecture_id) return true;
+  const lecture = (lectures || []).find(item => String(item.id) === String(exam.lecture_id));
+  return canStudentAccessLecture(student, lecture, lectures, exams, submissions);
+}
+
 function buildLocalArabicTutorAnswer(question, subscribedBranches = []) {
   const q = String(question || "").trim();
   const lower = q.toLowerCase();
@@ -773,7 +789,7 @@ async function callArabicTutor(env, question, student, imageData = "") {
   const prompt =
     "اسمك مساعد الطلاب الذكي، وأنت المساعد التعليمي الرسمي لطلاب منصة الأستاذ محمد يوسف فقط. " +
     "أنت معلم ومعجم لغوي عربي دقيق، وتجيب عن أسئلة اللغة العربية كافة: النحو والإعراب والصرف والاشتقاق وأصول الكلمات ومعاني المفردات والمرادفات والأضداد والتشكيل والإملاء وعلامات الترقيم والبلاغة والعروض والأدب والنصوص والقراءة والكتابة والتعبير. " +
-    "افهم العربية المصرية العامية والفصحى وأخطاء الكتابة الشائعة، واستنتج مقصود الطالب من السياق. ابدأ بإجابة مباشرة، ثم اشرح الخطوات والقاعدة والشاهد، واستخدم أمثلة عربية واضحة. " +
+    "افهم العربية المصرية العامية والفصحى وأخطاء الكتابة الشائعة، واستنتج مقصود الطالب من السياق. أجب دائماً بالعربية، واستخدم العامية المصرية المبسطة في الشرح مع إبقاء أسماء القواعد والمصطلحات بالفصحى. ابدأ بحل مباشر، ثم اشرح الخطوات والقاعدة والشاهد، واستخدم أمثلة عربية واضحة. " +
     "عند السؤال عن كلمة، اذكر معناها في السياق وجذرها واشتقاقها أو جمعها عند الحاجة. إذا احتملت الكلمة أكثر من معنى فاذكر المعاني المحتملة واطلب السياق عند اللزوم. لا تدّع الرجوع إلى معجم خارجي ولا تخترع شواهد أو قواعد؛ صرّح بعدم اليقين إذا لزم. " +
     "إذا سُئلت عن اسمك فقل: مساعد الطلاب الذكي، أنا مساعد طلاب منصة محمد يوسف. " +
     (imageData ? "اقرأ الصورة المرفقة بعناية واستخرج نصها ثم أجب عن السؤال اعتماداً عليها. " : "") +
@@ -787,7 +803,7 @@ async function callArabicTutor(env, question, student, imageData = "") {
         ? "@cf/meta/llama-3.2-11b-vision-instruct"
         : "@cf/meta/llama-3.1-8b-instruct", {
         messages: [
-          { role: "system", content: "أنت مساعد ومعجم لغوي عربي شامل. أجب عن أسئلة العربية كلها وافهم العامية المصرية والفصحى، واشرح الإجابة والأدلة بدقة ولا تختلق معلومة." },
+          { role: "system", content: "أنت مساعد ومعجم لغوي عربي شامل. أجب بالعربية المصرية المبسطة مع استخدام المصطلحات النحوية بالفصحى، وحل السؤال مباشرة ثم اشرح الدليل والخطوات بدقة ولا تختلق معلومة." },
           {
             role: "user",
             content: imageData
@@ -813,7 +829,7 @@ async function callArabicTutor(env, question, student, imageData = "") {
         body: JSON.stringify({
           model: env.TUTOR_API_MODEL || "gpt-4o-mini",
           messages: [
-            { role: "system", content: "أنت مساعد ومعجم لغوي عربي شامل. أجب عن أسئلة العربية كلها وافهم العامية المصرية والفصحى، واشرح الإجابة والأدلة بدقة ولا تختلق معلومة." },
+            { role: "system", content: "أنت مساعد ومعجم لغوي عربي شامل. أجب بالعربية المصرية المبسطة مع استخدام المصطلحات النحوية بالفصحى، وحل السؤال مباشرة ثم اشرح الدليل والخطوات بدقة ولا تختلق معلومة." },
             {
               role: "user",
               content: imageData
@@ -2950,6 +2966,100 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       color: var(--txt);
     }
     .student-exam-card .btn { min-width: 130px; }
+    .exam-hub-hero {
+      position: relative; overflow: hidden; margin-bottom: 16px; padding: clamp(18px, 3vw, 28px);
+      border: 1px solid rgba(73, 104, 232, .2); border-radius: 24px;
+      background: radial-gradient(circle at 8% 10%, rgba(91, 216, 197, .2), transparent 13rem),
+        linear-gradient(130deg, #182541, #3048a2 60%, #315e8c);
+      color: #fff; box-shadow: var(--shadow-md);
+    }
+    .exam-hub-hero h2 { margin-top: 5px; font-size: clamp(1.35rem, 3vw, 1.8rem); font-weight: 900; }
+    .exam-hub-hero p { max-width: 720px; margin-top: 5px; color: rgba(255,255,255,.82); font-size: .88rem; line-height: 1.8; }
+    .exam-hub-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 18px; }
+    .exam-hub-metric { padding: 11px 14px; border: 1px solid rgba(255,255,255,.18); border-radius: 15px; background: rgba(255,255,255,.1); }
+    .exam-hub-metric strong { display: block; font-size: 1.35rem; line-height: 1.2; }
+    .exam-hub-metric span { display: block; margin-top: 3px; color: rgba(255,255,255,.78); font-size: .75rem; font-weight: 800; }
+    .exam-filterbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+    .exam-filterbar .field { flex: 1 1 190px; margin: 0; }
+    .exam-filterbar input, .exam-filterbar select { min-height: 44px; }
+    .exam-empty-filter { display: none; }
+    .exam-type-badge { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; background: rgba(73,104,232,.1); color: var(--accent); font-size: .75rem; font-weight: 900; }
+    .exam-player { padding: clamp(16px, 3vw, 26px); }
+    .exam-player-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+    .exam-player-summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; color: var(--muted); font-size: .82rem; font-weight: 800; }
+    .exam-progress-wrap { flex: 1 1 180px; min-width: 0; }
+    .exam-progress-copy { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: var(--muted); font-size: .78rem; font-weight: 800; }
+    .exam-progress-track { height: 9px; overflow: hidden; border-radius: 999px; background: var(--surface-soft); }
+    .exam-progress-fill { height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #3048b8, #4968e8, #5bd8c5); transition: width .25s ease; }
+    .exam-question-nav { display: flex; gap: 7px; overflow-x: auto; padding: 2px 1px 9px; margin-bottom: 13px; scrollbar-width: thin; }
+    .exam-question-jump {
+      display: grid; flex: 0 0 38px; width: 38px; height: 38px; place-items: center;
+      border: 1px solid var(--bdr); border-radius: 12px; background: var(--surface); color: var(--txt);
+      font-weight: 900; cursor: pointer; transition: .18s ease;
+    }
+    .exam-question-jump.is-answered { border-color: rgba(73,104,232,.42); background: rgba(73,104,232,.1); color: var(--accent); }
+    .exam-question-jump.is-current { border-color: transparent; background: linear-gradient(135deg,#4968e8,#3048b8); color: #fff; box-shadow: 0 6px 16px rgba(48,72,184,.24); }
+    .exam-question { padding: clamp(15px, 2.5vw, 22px); border: 1px solid var(--bdr); border-radius: 20px; background: linear-gradient(145deg,var(--surface),var(--surface-soft)); }
+    .exam-player.is-enhanced .exam-question:not(.is-current) { display: none; }
+    .exam-question-title { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 13px; font-size: 1rem; line-height: 1.9; font-weight: 900; }
+    .exam-question-number { display: grid; flex: 0 0 34px; width: 34px; height: 34px; place-items: center; border-radius: 11px; background: var(--accent); color: #fff; font-size: .85rem; }
+    .exam-options { display: grid; gap: 9px; margin-top: 14px; }
+    .exam-option {
+      display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 12px 14px;
+      border: 1px solid var(--bdr); border-radius: 14px; background: var(--surface); color: var(--txt);
+      cursor: pointer; font-weight: 700; line-height: 1.75; transition: .18s ease;
+    }
+    .exam-option:hover, .exam-option.is-selected { border-color: var(--accent); background: color-mix(in srgb,var(--accent) 8%,var(--surface)); box-shadow: 0 5px 14px rgba(73,104,232,.08); }
+    .exam-option input { flex: 0 0 auto; margin-top: 5px; accent-color: var(--accent); }
+    .exam-player-actions { display: flex; align-items: center; justify-content: space-between; gap: 9px; flex-wrap: wrap; margin-top: 15px; }
+    .exam-player-actions-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .exam-question-empty { padding: 18px; text-align: center; border: 1px dashed var(--bdr); border-radius: 15px; color: var(--muted); }
+    .forum-compose-card { background: radial-gradient(circle at 100% 0%, rgba(73,104,232,.08), transparent 14rem), var(--surface); }
+    .forum-compose-card textarea { min-height: 132px; resize: vertical; }
+    .forum-compose-tools { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top:8px; }
+    .forum-compose-count { color:var(--muted); font-size:.78rem; font-weight:800; }
+    .forum-compose-count.near-limit { color:var(--err); }
+    .forum-feed-tools { display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-bottom:14px; }
+    .forum-feed-tools input, .forum-feed-tools select { min-height:42px; }
+    .forum-feed-tools input { flex:1 1 210px; }
+    .forum-branch-tabs { flex-wrap: nowrap; overflow-x: auto; padding: 3px 1px 10px; scrollbar-width: thin; }
+    .forum-branch-tabs .btn { flex: 0 0 auto; }
+    .forum-attachment-preview { border:1px dashed var(--bdr); }
+    .forum-post-card { transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+    .forum-post-card[hidden] { display:none !important; }
+    .student-exam-card[hidden] { display:none !important; }
+    @media (max-width: 600px) {
+      body.has-student-tools { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+      body.has-student-tools .support-fab-btn {
+        position: fixed !important; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        width: 50px; height: 50px; overflow: visible !important;
+      }
+      body.has-student-tools .support-fab-dot { position: absolute; top: -4px; right: -4px; }
+      body.has-student-tools .arabic-ai-fab {
+        position: fixed !important; left: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        max-width: calc(100vw - 88px); height: 50px; padding: 0 11px;
+        overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .76rem;
+      }
+      body.has-student-tools .support-chat-window,
+      body.has-student-tools .arabic-ai-window {
+        right: 12px; left: 12px; bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+        width: auto; height: min(72vh, calc(100vh - 92px));
+        max-height: calc(100dvh - 92px - env(safe-area-inset-bottom, 0px));
+      }
+      .exam-hub-metrics { grid-template-columns: repeat(3,minmax(0,1fr)); gap:6px; }
+      .exam-hub-metric { padding:9px 7px; text-align:center; }
+      .exam-hub-metric strong { font-size:1.15rem; }
+      .exam-hub-metric span { font-size:.68rem; }
+      .exam-player-head { display:block; }
+      .exam-progress-wrap { margin-top:14px; }
+      .exam-player-actions, .exam-player-actions-group { width:100%; }
+      .exam-player-actions > *, .exam-player-actions-group > * { flex:1 1 100%; }
+      .exam-question-jump { flex-basis:36px; width:36px; height:36px; }
+      .forum-feed-tools { align-items:stretch; }
+      .forum-feed-tools > * { width:100%; }
+      .forum-compose-tools { align-items:stretch; }
+      .forum-compose-tools .btn { width:100%; }
+    }
     .kpi-card {
       background: linear-gradient(135deg, #102d39 0%, #16484a 100%);
       color: #fff; border-radius: 20px; padding: 19px;
@@ -3721,7 +3831,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     }
   </style>
 </head>
-<body>
+<body class="${showArabicAssistant ? "has-student-tools" : ""}">
   <div id="screenBlackoutGuard" aria-hidden="true"></div>
   <div class="page-loading-overlay" id="pageLoadingOverlay" aria-hidden="true">
     <div class="pl" role="status" aria-live="polite">
@@ -4328,6 +4438,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       const fab = document.getElementById("arabicAiFab");
       const win = document.getElementById("arabicAiWindow");
       const close = document.getElementById("arabicAiClose");
+      const supportWindow = document.getElementById("supportChatWindow");
       const form = document.getElementById("arabicAiForm");
       const input = document.getElementById("arabicAiInput");
       const imageInput = document.getElementById("arabicAiImage");
@@ -4335,7 +4446,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       const body = document.getElementById("arabicAiBody");
       const usageStatus = document.getElementById("arabicAiUsage");
       const wordCountStatus = document.getElementById("arabicAiWordCount");
-      if (!fab || !win || !form || !input || !body) return;
+      if (!fab || !win) return;
       const maxQuestionWords = ${MAX_TUTOR_QUESTION_WORDS};
 
       function countWords(text) {
@@ -4359,10 +4470,12 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       }
 
       fab.addEventListener("click", function () {
+        supportWindow?.classList.remove("open");
         win.classList.toggle("open");
-        if (win.classList.contains("open")) input.focus();
+        if (win.classList.contains("open")) input?.focus();
       });
-      close.addEventListener("click", function () { win.classList.remove("open"); });
+      close?.addEventListener("click", function () { win.classList.remove("open"); });
+      if (!form || !input || !body) return;
       let imageData = "";
       imageButton?.addEventListener("click", function () { imageInput?.click(); });
       imageInput?.addEventListener("change", function () {
@@ -5089,6 +5202,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       fabBtn?.addEventListener("click", function () {
         if (!winEl) return;
         const willOpen = !winEl.classList.contains("open");
+        document.getElementById("arabicAiWindow")?.classList.remove("open");
         winEl.classList.toggle("open", willOpen);
         if (willOpen) {
           if ("Notification" in window && Notification.permission === "default") {
@@ -5724,7 +5838,8 @@ function renderStudentDash(settings, student, state) {
   ));
   const visibleLectureIds = new Set(allLectures.map(lecture => String(lecture.id)));
   const allExams = (state.exams || []).filter(exam =>
-    !exam.lecture_id || visibleLectureIds.has(String(exam.lecture_id))
+    examMatchesStudentGroup(exam, student) &&
+    (!exam.lecture_id || visibleLectureIds.has(String(exam.lecture_id)))
   );
   const mySubmissions = state.submissions || [];
   const myDrafts = state.drafts || [];
@@ -6084,58 +6199,143 @@ function renderStudentDash(settings, student, state) {
     const savedAnswers = Array.isArray(draftDoc?.answers) ? draftDoc.answers : [];
 
     return `
-      <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+      <div class="card exam-player" id="examPlayer">
+        <div class="exam-player-head">
           <div>
             <span class="pill pill-ok">${esc(ex.branch || "عام")}</span>
-            <h2 style="font-weight:900; margin-top:6px;">${esc(ex.title)}</h2>
-            <div class="muted" style="font-size:0.85rem;">عدد الأسئلة: ${questions.length} • يُسلّم مرة واحدة فقط</div>
+            <span class="exam-type-badge">${ex.exam_type === "comprehensive" ? "📚 امتحان شامل" : "✍️ اختبار تفاعلي"}</span>
+            <h2 style="font-weight:900; margin-top:7px;">${esc(ex.title)}</h2>
+            <div class="exam-player-summary">
+              <span>${questions.length} سؤال</span><span aria-hidden="true">•</span>
+              <span>${esc(ex.grade || student.grade)}${ex.track ? ` • ${esc(ex.track)}` : ""}</span>
+              <span aria-hidden="true">•</span><span>محاولة واحدة</span>
+            </div>
           </div>
-          ${draftDoc ? `<span class="pill pill-warn">محفوظ كمسودة للاستكمال</span>` : ""}
+          <div class="exam-progress-wrap">
+            ${questions.length ? `
+              <div class="exam-progress-copy"><span id="examProgressLabel">السؤال 1 من ${questions.length}</span><span id="examAnsweredCount">أجبت 0 من ${questions.length}</span></div>
+              <div class="exam-progress-track" role="progressbar" aria-label="تقدم الإجابة" aria-valuemin="0" aria-valuemax="${questions.length}" aria-valuenow="0">
+                <div class="exam-progress-fill" id="examProgressFill"></div>
+              </div>
+            ` : `<span class="muted">لا توجد أسئلة لهذا الامتحان حالياً.</span>`}
+          </div>
         </div>
 
+        ${draftDoc ? `<div class="msg-ok">تم استرجاع إجابات المسودة، أكمل من السؤال الذي تريده.</div>` : ""}
+        ${questions.length ? `
+        <nav class="exam-question-nav" id="examQuestionNav" aria-label="التنقل بين الأسئلة">
+          ${questions.map((_, qi) => `<button type="button" class="exam-question-jump ${qi === 0 ? "is-current" : ""}" data-exam-go="${qi}" aria-label="الانتقال إلى السؤال ${qi + 1}" ${qi === 0 ? 'aria-current="step"' : ""}>${qi + 1}</button>`).join("")}
+        </nav>
         <form method="post" action="/student/exam-action" id="solveExamForm">
           <input type="hidden" name="exam_id" value="${esc(ex.id)}" />
           <input type="hidden" name="action_type" id="examActionType" value="finish" />
           ${questions.map((q, qi) => {
             const chosen = savedAnswers[qi] !== undefined && savedAnswers[qi] !== null ? Number(savedAnswers[qi]) : -1;
             return `
-              <div class="row" style="display:block; margin-bottom:12px;">
-                <div style="font-weight:900; margin-bottom:8px; font-size:1rem;">${qi + 1}. ${esc(q.text || "")}</div>
+              <section class="exam-question ${qi === 0 ? "is-current" : ""}" data-exam-question="${qi}" aria-label="السؤال ${qi + 1}">
+                <h3 class="exam-question-title"><span class="exam-question-number">${qi + 1}</span><span>${esc(q.text || "")}</span></h3>
                 ${q.image_url ? `<img class="ticket-img-thumb" src="${esc(q.image_url)}" alt="صورة السؤال" onerror="this.style.display='none';" />` : ""}
-                ${(q.options || []).map((opt, oi) => `
-                  <label style="display:flex; align-items:center; gap:8px; font-weight:700; cursor:pointer; margin:6px 0; padding:8px 12px; border-radius:11px; background:var(--surface);">
+                <div class="exam-options">
+                ${(Array.isArray(q.options) ? q.options : []).map((opt, oi) => `
+                  <label class="exam-option ${chosen === oi ? "is-selected" : ""}">
                     <input type="radio" name="q_${qi}" value="${oi}" style="width:auto;" ${chosen === oi ? "checked" : ""} />
                     <span>${esc(opt)}</span>
                   </label>
                 `).join("")}
-              </div>
+                </div>
+              </section>
             `;
           }).join("")}
 
-          <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:18px;">
-            <button type="button" id="btnResumeLater" class="btn btn-gold" style="flex:1; min-width:200px;">استكمال الواجب لاحقاً</button>
-            <button type="button" id="btnFinishExam" class="btn btn-blue" style="flex:1; min-width:200px;">إنهاء الاختبار</button>
+          <div class="exam-player-actions">
+            <button type="button" class="btn btn-out btn-sm" id="examPreviousBtn">→ السؤال السابق</button>
+            <div class="exam-player-actions-group">
+              <button type="button" id="btnResumeLater" class="btn btn-gold">حفظ واستكمال لاحقاً</button>
+              <button type="button" id="btnFinishExam" class="btn btn-blue">تسليم الامتحان</button>
+            </div>
+            <button type="button" class="btn btn-out btn-sm" id="examNextBtn">السؤال التالي ←</button>
           </div>
         </form>
+        ` : `<div class="exam-question-empty">لا توجد أسئلة صالحة في هذا الامتحان حالياً. تواصل مع الإدارة.</div>`}
       </div>
       <script>
         (function () {
           const form = document.getElementById("solveExamForm");
+          const player = document.getElementById("examPlayer");
+          if (!form || !player) return;
           const actInput = document.getElementById("examActionType");
+          const questions = Array.from(player.querySelectorAll("[data-exam-question]"));
+          const jumps = Array.from(player.querySelectorAll("[data-exam-go]"));
+          const previousButton = document.getElementById("examPreviousBtn");
+          const nextButton = document.getElementById("examNextBtn");
+          const progressLabel = document.getElementById("examProgressLabel");
+          const answeredCount = document.getElementById("examAnsweredCount");
+          const progressTrack = player.querySelector(".exam-progress-track");
+          const progressFill = document.getElementById("examProgressFill");
+          let currentIndex = 0;
+
+          function isAnswered(index) {
+            return Boolean(form.querySelector('input[name="q_' + index + '"]:checked'));
+          }
+
+          function refreshExamProgress() {
+            const answered = questions.reduce((count, _, index) => count + (isAnswered(index) ? 1 : 0), 0);
+            if (progressLabel) progressLabel.textContent = "السؤال " + (currentIndex + 1) + " من " + questions.length;
+            if (answeredCount) answeredCount.textContent = "أجبت " + answered + " من " + questions.length;
+            if (progressTrack) progressTrack.setAttribute("aria-valuenow", String(answered));
+            if (progressFill) progressFill.style.width = (questions.length ? answered / questions.length * 100 : 0) + "%";
+            jumps.forEach(function (button, index) {
+              const selected = index === currentIndex;
+              button.classList.toggle("is-current", selected);
+              button.classList.toggle("is-answered", isAnswered(index));
+              if (selected) button.setAttribute("aria-current", "step");
+              else button.removeAttribute("aria-current");
+            });
+            if (previousButton) previousButton.disabled = currentIndex === 0;
+            if (nextButton) nextButton.disabled = currentIndex >= questions.length - 1;
+          }
+
+          function showQuestion(index) {
+            if (!questions.length) return;
+            currentIndex = Math.max(0, Math.min(questions.length - 1, index));
+            questions.forEach(function (question, questionIndex) {
+              question.classList.toggle("is-current", questionIndex === currentIndex);
+            });
+            refreshExamProgress();
+          }
+
+          player.classList.add("is-enhanced");
+          jumps.forEach(function (button) {
+            button.addEventListener("click", function () {
+              showQuestion(Number(button.getAttribute("data-exam-go")));
+            });
+          });
+          previousButton?.addEventListener("click", function () { showQuestion(currentIndex - 1); });
+          nextButton?.addEventListener("click", function () { showQuestion(currentIndex + 1); });
+          form.querySelectorAll('input[type="radio"]').forEach(function (input) {
+            input.addEventListener("change", function () {
+              const question = input.closest("[data-exam-question]");
+              question?.querySelectorAll(".exam-option").forEach(function (option) {
+                option.classList.toggle("is-selected", option.contains(input));
+              });
+              refreshExamProgress();
+            });
+          });
+          showQuestion(0);
+
           document.getElementById("btnResumeLater")?.addEventListener("click", function () {
             actInput.value = "save";
             form.submit();
           });
           document.getElementById("btnFinishExam")?.addEventListener("click", function () {
-            const totalQ = ${questions.length};
-            for (let i = 0; i < totalQ; i++) {
+            for (let i = 0; i < questions.length; i++) {
               if (!form.querySelector('input[name="q_' + i + '"]:checked')) {
-                alert("من فضلك أجب عن جميع الأسئلة قبل إنهاء الاختبار، أو اضغط استكمال الواجب لاحقاً.");
+                showQuestion(i);
+                alert("أكمل الإجابة عن كل الأسئلة قبل تسليم الامتحان، أو احفظه كمسودة لتكمل لاحقاً.");
                 return;
               }
             }
-            const ok = confirm("هل أنت متأكد من تسليم الواجب؟ لن تتمكن من تعديل إجاباتك أو حله مرة أخرى.");
+            const ok = confirm("هل أنت متأكد من تسليم الامتحان؟ لن تتمكن من تعديل إجاباتك بعد التسليم.");
             if (!ok) return;
             actInput.value = "finish";
             form.submit();
@@ -6148,19 +6348,21 @@ function renderStudentDash(settings, student, state) {
   const examsListHtml = allExams.map(ex => {
     const prev = mySubmissions.find(s => String(s.exam_id) === String(ex.id));
     const draftDoc = myDrafts.find(d => String(d.exam_id) === String(ex.id));
+    const examStatus = prev ? "done" : draftDoc ? "draft" : "pending";
     const qCount = Array.isArray(ex.questions) ? ex.questions.length : 0;
     const linkedLecture = allLectures.find(lecture => String(lecture.id) === String(ex.lecture_id || ""));
     return `
-      <article class="student-exam-card">
+      <article class="student-exam-card" data-exam-status="${examStatus}">
         <div>
           <div class="student-exam-card-top">
             <span class="pill pill-ok">${esc(ex.branch || "عام")}</span>
+            <span class="exam-type-badge">${ex.exam_type === "comprehensive" ? "📚 شامل" : "✍️ اختبار"}</span>
             <span class="pill ${prev ? "pill-ok" : "pill-warn"}">${prev ? "تم التسليم" : draftDoc ? "محفوظ كمسودة" : "بانتظار الحل"}</span>
           </div>
           <h3 class="student-exam-card-title">${esc(ex.title || "امتحان")}</h3>
           <div class="muted" style="font-size:.84rem;line-height:1.9;">
             ${linkedLecture ? `مرتبط بحصة: ${esc(linkedLecture.title)} • ` : ""}
-            ${qCount} ${qCount === 1 ? "سؤال" : "أسئلة"}
+            ${esc(ex.grade || student.grade)}${ex.track ? ` • ${esc(ex.track)}` : ""} • ${qCount} ${qCount === 1 ? "سؤال" : "أسئلة"}
           </div>
         </div>
         <div class="student-exam-card-bottom">
@@ -6213,7 +6415,7 @@ function renderStudentDash(settings, student, state) {
 
   const forumBranchPosts = allForumPosts.filter(p => String(p.branch || "") === String(forumBranchParam));
   const forumPostsHtml = forumBranchPosts.map(p => `
-    <article class="row forum-post-card student-forum-post">
+    <article class="row forum-post-card student-forum-post" data-forum-replied="${Boolean(p.reply || p.reply_image_url || p.reply_audio_url)}">
       <div class="forum-post-head">
         <div class="forum-post-author">
           <span class="forum-sender-tag forum-student-tag">مشاركة طالب</span>
@@ -6367,16 +6569,21 @@ function renderStudentDash(settings, student, state) {
           <input type="hidden" name="branch" value="${esc(forumBranchParam)}" />
           <input type="hidden" name="image_url" id="forumImageData" />
           <div class="field">
-            <label>مشاركتك أو سؤالك في منتدى ${esc(forumBranchParam)} *</label>
-            <textarea name="message" required placeholder="اكتب ما تريد مشاركته في منتدى ${esc(forumBranchParam)}..."></textarea>
+            <label for="forumMessage">مشاركتك أو سؤالك في منتدى ${esc(forumBranchParam)}</label>
+            <textarea id="forumMessage" name="message" maxlength="4000" placeholder="اكتب ما تريد مشاركته في منتدى ${esc(forumBranchParam)}..."></textarea>
+            <div class="forum-compose-tools">
+              <span class="forum-compose-count" id="forumMessageCount">0 / 4000 حرف</span>
+              <span class="muted" style="font-size:.76rem;">يمكنك النشر بنص أو بصورة.</span>
+            </div>
           </div>
           <div class="field">
             <label>إرفاق صورة (اختياري)</label>
             <input type="file" id="forumImageFile" accept="image/jpeg,image/png,image/webp,image/gif" />
             <small class="muted">حتى 4 ميجابايت للصورة، وبحد أقصى 3 صور و20 مشاركة كل 20 ساعة.</small>
             <img id="forumImagePreview" class="ticket-img-thumb" style="display:none;" alt="معاينة صورة المنتدى" />
+            <button type="button" class="btn btn-out btn-sm" id="forumImageRemove" style="display:none; margin-top:7px;">إزالة الصورة</button>
           </div>
-          <button type="submit" class="btn btn-blue">نشر المشاركة</button>
+          <button type="submit" class="btn btn-blue" id="forumSubmitButton">نشر المشاركة</button>
         </form>
       </section>
 
@@ -6388,7 +6595,12 @@ function renderStudentDash(settings, student, state) {
           </div>
           <span class="forum-post-count">${forumBranchPosts.length} مشاركة</span>
         </div>
+        <div class="forum-feed-tools">
+          <input type="search" id="forumSearchInput" placeholder="ابحث في الأسئلة والردود..." aria-label="البحث في مشاركات المنتدى" />
+          <select id="forumReplyFilter" aria-label="تصفية حسب الرد"><option value="all">كل المشاركات</option><option value="pending">بانتظار الرد</option><option value="replied">تم الرد</option></select>
+        </div>
         <div class="forum-post-list">${forumPostsHtml}</div>
+        <div class="card exam-empty-filter" id="forumEmptyFilter" role="status">لا توجد مشاركات تطابق البحث أو التصفية.</div>
       </section>
 
       <script>
@@ -6396,18 +6608,33 @@ function renderStudentDash(settings, student, state) {
           const fInput = document.getElementById("forumImageFile");
           const hInput = document.getElementById("forumImageData");
           const prev = document.getElementById("forumImagePreview");
+          const removeImage = document.getElementById("forumImageRemove");
+          const message = document.getElementById("forumMessage");
+          const count = document.getElementById("forumMessageCount");
+          const forumForm = document.getElementById("studentForumForm");
+          function clearImage() {
+            if (fInput) fInput.value = "";
+            if (hInput) hInput.value = "";
+            if (prev) { prev.src = ""; prev.style.display = "none"; }
+            if (removeImage) removeImage.style.display = "none";
+          }
+          function updateMessageCount() {
+            if (!message || !count) return;
+            count.textContent = message.value.length + " / 4000 حرف";
+            count.classList.toggle("near-limit", message.value.length >= 3600);
+          }
+          message?.addEventListener("input", updateMessageCount);
+          updateMessageCount();
+          removeImage?.addEventListener("click", clearImage);
           fInput?.addEventListener("change", function () {
             const file = fInput.files && fInput.files[0];
             if (!file) {
-              if (hInput) hInput.value = "";
-              if (prev) { prev.src = ""; prev.style.display = "none"; }
+              clearImage();
               return;
             }
             if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type.toLowerCase()) || file.size > ${MAX_IMAGE_BYTES}) {
               alert("اختر صورة بصيغة JPG أو PNG أو WEBP أو GIF لا يتجاوز حجمها 4 ميجابايت.");
-              fInput.value = "";
-              if (hInput) hInput.value = "";
-              if (prev) { prev.src = ""; prev.style.display = "none"; }
+              clearImage();
               return;
             }
             const r = new FileReader();
@@ -6415,9 +6642,36 @@ function renderStudentDash(settings, student, state) {
               const s = String(r.result || "");
               if (hInput) hInput.value = s;
               if (prev) { prev.src = s; prev.style.display = "block"; }
+              if (removeImage) removeImage.style.display = "inline-flex";
             };
             r.readAsDataURL(file);
           });
+          forumForm?.addEventListener("submit", function (event) {
+            if (!String(message?.value || "").trim() && !String(hInput?.value || "").trim()) {
+              event.preventDefault();
+              alert("اكتب مشاركة أو أرفق صورة قبل النشر.");
+              message?.focus();
+            }
+          });
+          const search = document.getElementById("forumSearchInput");
+          const replyFilter = document.getElementById("forumReplyFilter");
+          const posts = Array.from(document.querySelectorAll(".student-forum-post"));
+          const empty = document.getElementById("forumEmptyFilter");
+          function filterForumPosts() {
+            const query = String(search?.value || "").trim().toLocaleLowerCase();
+            const status = replyFilter?.value || "all";
+            let visible = 0;
+            posts.forEach(function (post) {
+              const isReplied = post.dataset.forumReplied === "true";
+              const matches = (!query || post.textContent.toLocaleLowerCase().includes(query)) &&
+                (status === "all" || (status === "replied" ? isReplied : !isReplied));
+              post.hidden = !matches;
+              if (matches) visible++;
+            });
+            if (empty) empty.style.display = posts.length && visible === 0 ? "block" : "none";
+          }
+          search?.addEventListener("input", filterForumPosts);
+          replyFilter?.addEventListener("change", filterForumPosts);
         })();
       </script>
     `;
@@ -6581,15 +6835,60 @@ function renderStudentDash(settings, student, state) {
       </script>
     `;
   } else if (section === "exams") {
+    const submittedCount = allExams.filter(ex => mySubmissions.some(sub => String(sub.exam_id) === String(ex.id))).length;
+    const draftCount = allExams.filter(ex =>
+      !mySubmissions.some(sub => String(sub.exam_id) === String(ex.id)) &&
+      myDrafts.some(draft => String(draft.exam_id) === String(ex.id))
+    ).length;
+    const pendingCount = Math.max(0, allExams.length - submittedCount - draftCount);
     mainContentHtml = `
-      <div class="student-welcome-card" style="margin-bottom:16px;">
-        <span class="pill pill-ok">مساحتك التعليمية</span>
-        <h2 class="student-thuluth-title" style="margin-top:8px;">الواجبات والامتحانات</h2>
-        <p class="muted" style="font-size:0.9rem;margin-top:8px;">اختر امتحانك وابدأ الحل، أو أكمل مسودة محفوظة، وتابع نتيجتك بعد التسليم.</p>
+      <section class="exam-hub-hero" aria-labelledby="studentExamsTitle">
+        <span class="forum-board-eyebrow">مساحتك التعليمية • خطوة بخطوة</span>
+        <h2 id="studentExamsTitle">الواجبات والامتحانات</h2>
+        <p>اختَر اختبارك، تنقّل بين الأسئلة بسهولة، واحفظ تقدمك كمسودة أو سلّم إجاباتك لمراجعة نتيجتك.</p>
+        <div class="exam-hub-metrics" aria-label="ملخص الاختبارات">
+          <div class="exam-hub-metric"><strong>${allExams.length}</strong><span>إجمالي الاختبارات</span></div>
+          <div class="exam-hub-metric"><strong>${pendingCount}</strong><span>بانتظار الحل</span></div>
+          <div class="exam-hub-metric"><strong>${submittedCount}</strong><span>تم تسليمها</span></div>
+        </div>
+      </section>
+      <div class="exam-filterbar" aria-label="البحث والتصفية في الامتحانات">
+        <div class="field"><label for="examSearchInput">ابحث عن اختبار</label><input id="examSearchInput" type="search" placeholder="اكتب اسم الامتحان أو الفرع..." /></div>
+        <div class="field"><label for="examStatusFilter">حالة الاختبار</label>
+          <select id="examStatusFilter">
+            <option value="all">كل الاختبارات (${allExams.length})</option>
+            <option value="pending">بانتظار الحل (${pendingCount})</option>
+            <option value="draft">مسوداتي (${draftCount})</option>
+            <option value="done">تم التسليم (${submittedCount})</option>
+          </select>
+        </div>
       </div>
-      <div class="student-exam-grid">
+      <div class="student-exam-grid" id="studentExamGrid">
         ${examsListHtml}
       </div>
+      <div class="card exam-empty-filter" id="examEmptyFilter" role="status">لا توجد اختبارات تطابق البحث أو التصفية.</div>
+      <script>
+        (function () {
+          const search = document.getElementById("examSearchInput");
+          const filter = document.getElementById("examStatusFilter");
+          const cards = Array.from(document.querySelectorAll("#studentExamGrid .student-exam-card"));
+          const empty = document.getElementById("examEmptyFilter");
+          function applyFilters() {
+            const query = String(search?.value || "").trim().toLocaleLowerCase();
+            const status = filter?.value || "all";
+            let visible = 0;
+            cards.forEach(function (card) {
+              const matches = (!query || card.textContent.toLocaleLowerCase().includes(query)) &&
+                (status === "all" || card.dataset.examStatus === status);
+              card.hidden = !matches;
+              if (matches) visible++;
+            });
+            if (empty) empty.style.display = cards.length && visible === 0 ? "block" : "none";
+          }
+          search?.addEventListener("input", applyFilters);
+          filter?.addEventListener("change", applyFilters);
+        })();
+      </script>
     `;
   } else if (section === "solve-exam") {
     mainContentHtml = solveExamHtml;
@@ -6679,7 +6978,7 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, exams, stud
     ...(teamSession.can_support ? [{ key: "support", label: "الدعم الفني", icon: "support", href: "/team?section=support" }] : []),
     ...(teamSession.can_attendance ? [{ key: "absence", label: "الغياب", icon: "absence", href: "/team?section=absence" }] : []),
     ...(teamSession.can_manage_results ? [{ key: "results", label: "التسميع والنتائج", icon: "ranking", href: "/team?section=results" }] : []),
-    ...(teamSession.can_edit_students ? [{ key: "student_edit", label: "تعديل بيانات الطلاب", icon: "edit", href: "/team?section=student_edit" }] : []),
+    ...(teamSession.can_edit_students || teamSession.can_reset_student_passwords ? [{ key: "student_edit", label: teamSession.can_edit_students ? "بيانات الطلاب" : "إعادة تعيين كلمات المرور", icon: "edit", href: "/team?section=student_edit" }] : []),
     ...(teamSession.can_generate_codes ? [{ key: "codes", label: "الأكواد", icon: "codes", href: "/team?section=codes" }] : [])
   ];
   if (!teamNavigation.length) {
@@ -6693,7 +6992,7 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, exams, stud
     support: { title: "الدعم الفني", description: "تابع محادثات الدعم والرسائل التي تنتظر رد فريقك." },
     absence: { title: "متابعة الحضور", description: "سجّل حضور طلاب السنتر وتابع المحاضرات المرتبطة." },
     results: { title: "التسميع والنتائج", description: "سجّل درجات الطلاب من 20 للحصص والامتحانات والامتحان الشامل." },
-    student_edit: { title: "بيانات الطلاب", description: "حدّث بيانات الطلاب ضمن الصلاحيات الممنوحة لك." },
+    student_edit: { title: "بيانات الطلاب", description: "حدّث بيانات الطلاب أو أعد تعيين كلمة مرور حسب الصلاحيات الممنوحة لك." },
     codes: { title: "أكواد الطلبة", description: "أنشئ الأكواد المسموح بها وتابع حالتها من لوحة التيم." }
   }[activeTab];
   const actorLabel = `${teamSession.team_name} (${teamSession.team_phone})`;
@@ -6782,18 +7081,32 @@ function renderTeamStandalonePage(teamSession, forumPosts, lectures, exams, stud
     </div>
   `).join("") || `<p class="muted">لا توجد رسائل في المنتدى حالياً.</p>`;
 
-  const studentEditHtml = teamSession.can_edit_students ? `
-    <h3 style="font-weight:900; margin-bottom:10px;">تعديل بيانات الطلاب (صلاحية مفعّلة من الأدمن)</h3>
+  const studentEditHtml = teamSession.can_edit_students || teamSession.can_reset_student_passwords ? `
+    <h3 style="font-weight:900; margin-bottom:10px;">إدارة حسابات الطلاب</h3>
+    ${teamSession.can_reset_student_passwords ? `<p class="muted" style="font-size:.84rem;margin-bottom:12px;">يمكنك تعيين كلمة مرور جديدة فقط. كلمات المرور الحالية لا تظهر لأي عضو تيم.</p>` : ""}
     ${(students || []).map(st => `
-      <form method="post" action="/team/update-student" class="row grid3">
-        <input type="hidden" name="phone" value="${esc(st.phone)}" />
-        <div class="field"><label>اسم الطالب</label><input name="full_name" value="${esc(st.full_name || "")}" required /></div>
-        <div class="field"><label>الصف</label><input name="grade" value="${esc(st.grade || "")}" required /></div>
-        <div class="field"><label>الشعبة</label><input name="track" value="${esc(st.track || "")}" required /></div>
-        <div class="field"><label>هاتف ولي الأمر</label><input name="parent_phone" value="${esc(st.parent_phone || "")}" /></div>
-        <div class="field"><label>المحافظة</label><input name="governorate" value="${esc(st.governorate || "")}" /></div>
-        <div style="display:flex; align-items:end;"><button type="submit" class="btn btn-teal btn-sm">حفظ بيانات الطالب</button></div>
-      </form>
+      <div class="row">
+        <strong>${esc(st.full_name || "طالب")} • ${esc(st.phone || "")}</strong>
+        ${teamSession.can_edit_students ? `
+          <form method="post" action="/team/update-student" class="grid3" style="margin-top:10px;">
+            <input type="hidden" name="phone" value="${esc(st.phone)}" />
+            <div class="field"><label>اسم الطالب</label><input name="full_name" value="${esc(st.full_name || "")}" required /></div>
+            <div class="field"><label>الصف</label><input name="grade" value="${esc(st.grade || "")}" required /></div>
+            <div class="field"><label>الشعبة</label><input name="track" value="${esc(st.track || "")}" required /></div>
+            <div class="field"><label>هاتف ولي الأمر</label><input name="parent_phone" value="${esc(st.parent_phone || "")}" /></div>
+            <div class="field"><label>المحافظة</label><input name="governorate" value="${esc(st.governorate || "")}" /></div>
+            <div style="display:flex; align-items:end;"><button type="submit" class="btn btn-teal btn-sm">حفظ بيانات الطالب</button></div>
+          </form>
+        ` : ""}
+        ${teamSession.can_reset_student_passwords ? `
+          <form method="post" action="/team/reset-student-password" class="grid3" style="margin-top:10px;" onsubmit="return confirm('سيتم تعيين كلمة مرور جديدة وإنهاء جلسة الطالب الحالية. هل تريد المتابعة؟')">
+            <input type="hidden" name="phone" value="${esc(st.phone)}" />
+            <div class="field"><label>كلمة المرور الجديدة (8 أحرف على الأقل)</label><input name="new_password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required /></div>
+            <div class="field"><label>تأكيد كلمة المرور الجديدة</label><input name="confirm_password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required /></div>
+            <div style="display:flex; align-items:end;"><button type="submit" class="btn btn-blue btn-sm">تعيين كلمة مرور جديدة</button></div>
+          </form>
+        ` : ""}
+      </div>
     `).join("") || `<p class="muted">لا يوجد طلاب مسجلون.</p>`}
   ` : "";
 
@@ -7391,6 +7704,7 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_attendance" value="yes" ${m.can_attendance !== false ? "checked" : ""} style="width:auto;" /> الحضور: تسجيل الغياب وفتح المحاضرات</label>
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_manage_results" value="yes" ${m.can_manage_results !== false ? "checked" : ""} style="width:auto;" /> النتائج: تسجيل درجات الحصص والامتحانات من 20</label>
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_edit_students" value="yes" ${m.can_edit_students ? "checked" : ""} style="width:auto;" /> الطلاب: تعديل بيانات الطلاب</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_reset_student_passwords" value="yes" ${m.can_reset_student_passwords ? "checked" : ""} style="width:auto;" /> الطلاب: السماح بتعيين كلمة مرور جديدة (لا يمكن عرض كلمة المرور الحالية)</label>
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_generate_codes" value="yes" ${m.can_generate_codes ? "checked" : ""} style="width:auto;" /> الأكواد: إنشاء أكواد الطلبة وعرضها</label>
           <button type="submit" class="btn btn-blue btn-sm" style="grid-column:1/-1;">حفظ تعديل التيم</button>
         </form>
@@ -7456,8 +7770,9 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
       <div class="row">
         <div>
           <strong>${esc(ex.title)}</strong> — <span class="pill pill-ok">${esc(ex.branch || "عام")}</span>
+          <span class="exam-type-badge">${ex.exam_type === "comprehensive" ? "📚 امتحان شامل" : "✍️ اختبار عادي"}</span>
           <div class="muted" style="font-size:0.8rem;">
-            عدد الأسئلة: ${qLen} ${lec ? `• واجب محاضرة: ${esc(lec.title)}` : "• اختبار عام"}
+            ${esc(ex.grade || "كل الصفوف")}${ex.track ? ` • ${esc(ex.track)}` : ""} • عدد الأسئلة: ${qLen} ${lec ? `• واجب محاضرة: ${esc(lec.title)}` : "• اختبار عام"}
           </div>
         </div>
         <form method="post" action="/admin/delete-exam" style="margin:0;">
@@ -7712,6 +8027,7 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_attendance" value="yes" checked style="width:auto;" /> الحضور: تسجيل الغياب وفتح المحاضرات</label>
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_manage_results" value="yes" checked style="width:auto;" /> النتائج: تسجيل درجات الحصص والامتحانات من 20</label>
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_edit_students" value="yes" style="width:auto;" /> الطلاب: تعديل بيانات الطلاب</label>
+          <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_reset_student_passwords" value="yes" style="width:auto;" /> الطلاب: السماح بتعيين كلمة مرور جديدة (لا يمكن عرض كلمة المرور الحالية)</label>
           <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px;"><input type="checkbox" name="can_generate_codes" value="yes" style="width:auto;" /> الأكواد: إنشاء أكواد الطلبة</label>
           <div style="grid-column:1/-1;"><button type="submit" class="btn btn-teal">حفظ وإضافة عضو التيم</button></div>
         </form>
@@ -7970,8 +8286,8 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
 
     sectionHtml = `
       <div class="card">
-        <h3 style="font-weight:900; margin-bottom:6px;">إنشاء واجب درس أو اختبار بأي عدد أسئلة واختيارات</h3>
-        <p class="muted" style="font-size:0.85rem; margin-bottom:14px;">يمكنك إضافة أي عدد من الأسئلة، وإضافة سؤال نصي أو صورة سؤال، ولكل سؤال إضافة أي عدد من الاختيارات وتحديد الإجابة الصحيحة.</p>
+        <h3 style="font-weight:900; margin-bottom:6px;">إنشاء واجب أو اختبار تفاعلي</h3>
+        <p class="muted" style="font-size:0.85rem; margin-bottom:14px;">أنشئ اختباراً عادياً أو امتحاناً شاملاً محدداً بالصف والشعبة، وأضف أسئلة نصية أو مصورة مع تحديد الإجابة الصحيحة لكل سؤال.</p>
 
         <form method="post" action="/admin/add-exam" id="dynamicExamForm">
           <input type="hidden" name="questions_json" id="questionsJsonInput" />
@@ -7980,6 +8296,12 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
             <div class="field"><label>الفرع *</label><select name="branch">${BRANCHES.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join("")}</select></div>
             <div class="field"><label>ربط بمحاضرة (لفتح الدرس التالي)</label><select name="lecture_id">${lectureOptions}</select></div>
           </div>
+          <div class="grid3">
+            <div class="field"><label for="examTypeSelect">نوع الامتحان *</label><select name="exam_type" id="examTypeSelect"><option value="standard">اختبار / واجب عادي</option><option value="comprehensive">امتحان شامل</option></select></div>
+            <div class="field"><label for="examGradeSelect" id="examGradeLabel">الصف (اختياري)</label><select name="grade" id="examGradeSelect"><option value="">كل الصفوف</option>${GRADES.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join("")}</select></div>
+            <div class="field"><label for="examTrackSelect" id="examTrackLabel">الشعبة (اختياري)</label><select name="track" id="examTrackSelect"><option value="">كل الشعب</option>${TRACKS.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}</select></div>
+          </div>
+          <p class="muted" style="font-size:.8rem;margin:-4px 0 12px;">الامتحان الشامل يظهر فقط للطلاب المشتركين في الفرع والصف والشعبة المحددة.</p>
 
           <div id="questionsBuilderList"></div>
 
@@ -8002,6 +8324,20 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
           const listEl = document.getElementById("questionsBuilderList");
           const formEl = document.getElementById("dynamicExamForm");
           const jsonInput = document.getElementById("questionsJsonInput");
+          const examType = document.getElementById("examTypeSelect");
+          const examGrade = document.getElementById("examGradeSelect");
+          const examTrack = document.getElementById("examTrackSelect");
+          const examGradeLabel = document.getElementById("examGradeLabel");
+          const examTrackLabel = document.getElementById("examTrackLabel");
+          function updateExamScope() {
+            const comprehensive = examType?.value === "comprehensive";
+            if (examGrade) examGrade.required = comprehensive;
+            if (examTrack) examTrack.required = comprehensive;
+            if (examGradeLabel) examGradeLabel.textContent = comprehensive ? "الصف *" : "الصف (اختياري)";
+            if (examTrackLabel) examTrackLabel.textContent = comprehensive ? "الشعبة *" : "الشعبة (اختياري)";
+          }
+          examType?.addEventListener("change", updateExamScope);
+          updateExamScope();
 
           function createOptionRow(qCard, optText = "", isChecked = false) {
             const radioName = qCard.dataset.radioName;
@@ -8131,18 +8467,27 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
           formEl?.addEventListener("submit", function (e) {
             const questions = [];
             const cards = listEl.querySelectorAll(".q-builder-card");
+            let hasInvalidQuestion = false;
             cards.forEach((c) => {
               const qText = c.querySelector(".q-text-input").value.trim();
               const qImg = c.querySelector(".q-img-data").value.trim();
               const optRows = c.querySelectorAll(".opt-row");
               const options = [];
-              let correctIdx = 0;
+              let correctIdx = -1;
               optRows.forEach((r, idx) => {
                 const txt = r.querySelector(".opt-text-input").value.trim();
                 const checked = r.querySelector('input[type="radio"]').checked;
                 if (checked) correctIdx = idx;
                 options.push(txt);
               });
+              if (!qText && !qImg) {
+                hasInvalidQuestion = true;
+                return;
+              }
+              if (options.length < 2 || options.some(function (option) { return !option; }) || correctIdx < 0) {
+                hasInvalidQuestion = true;
+                return;
+              }
               if ((qText || qImg) && options.length >= 2) {
                 questions.push({
                   text: qText || "سؤال صورة",
@@ -8152,6 +8497,11 @@ function renderAdminPage(settings, isAuthed, data, section, error, notice) {
                 });
               }
             });
+            if (hasInvalidQuestion || questions.length !== cards.length) {
+              e.preventDefault();
+              alert("أكمل نص أو صورة كل سؤال، واكتب اختيارين على الأقل وحدد الإجابة الصحيحة.");
+              return;
+            }
             if (!questions.length) {
               e.preventDefault();
               alert("أضف سؤالاً واحداً على الأقل.");
@@ -8814,6 +9164,7 @@ async function handleRequest(req, env) {
       teamSession.can_support = memberDoc.can_support !== false;
       teamSession.can_attendance = memberDoc.can_attendance !== false;
       teamSession.can_manage_results = memberDoc.can_manage_results !== false;
+      teamSession.can_reset_student_passwords = Boolean(memberDoc.can_reset_student_passwords);
     }
   }
 
@@ -9417,7 +9768,7 @@ async function handleRequest(req, env) {
     const notice = url.searchParams.get("notice") || "";
     const error = url.searchParams.get("error") || "";
     const posts = teamSession?.can_forum ? await fsList(safeEnv, "forum_posts") : [];
-    const needsStudents = Boolean(teamSession && (teamSession.can_attendance || teamSession.can_edit_students || teamSession.can_manage_results));
+    const needsStudents = Boolean(teamSession && (teamSession.can_attendance || teamSession.can_edit_students || teamSession.can_reset_student_passwords || teamSession.can_manage_results));
     const lectures = teamSession && (teamSession.can_attendance || teamSession.can_manage_results) ? await fsList(safeEnv, "lectures") : [];
     const exams = teamSession?.can_manage_results ? await fsList(safeEnv, "exams") : [];
     const students = needsStudents ? await fsList(safeEnv, "students") : [];
@@ -9593,6 +9944,31 @@ async function handleRequest(req, env) {
       return redirectRes("/team?section=student_edit&error=" + encodeURIComponent("تعذر حفظ تعديلات الطالب."));
     }
     return redirectRes("/team?section=student_edit&notice=" + encodeURIComponent(`تم حفظ بيانات الطالب ${fullName}.`));
+  }
+
+  if (path === "/team/reset-student-password" && req.method === "POST") {
+    if (!teamSession || !teamSession.can_reset_student_passwords) return redirectRes("/team");
+    let fd;
+    try { fd = await req.formData(); } catch { return redirectRes("/team?section=student_edit&error=" + encodeURIComponent("تعذر قراءة بيانات إعادة التعيين.")); }
+    const phone = normalizePhone(fd.get("phone") || "");
+    const password = String(fd.get("new_password") || "");
+    const confirmPassword = String(fd.get("confirm_password") || "");
+    if (password.length < 8 || password.length > 128) {
+      return redirectRes("/team?section=student_edit&error=" + encodeURIComponent("كلمة المرور الجديدة يجب أن تكون من 8 إلى 128 حرفاً."));
+    }
+    if (password !== confirmPassword) {
+      return redirectRes("/team?section=student_edit&error=" + encodeURIComponent("تأكيد كلمة المرور غير مطابق."));
+    }
+    const student = phone ? await fsGet(safeEnv, "students", phone) : null;
+    if (!student) return redirectRes("/team?section=student_edit&error=" + encodeURIComponent("الطالب غير موجود."));
+    student.password_hash = await hashPassword(password);
+    delete student.password_plain;
+    student.active_session_id = "";
+    student.last_activity_at = "";
+    if (!await fsSet(safeEnv, "students", phone, student)) {
+      return redirectRes("/team?section=student_edit&error=" + encodeURIComponent("تعذر تعيين كلمة المرور الجديدة."));
+    }
+    return redirectRes("/team?section=student_edit&notice=" + encodeURIComponent(`تم تعيين كلمة مرور جديدة للطالب ${student.full_name || phone} وإنهاء جلسته الحالية.`));
   }
 
   if (path === "/team/support-reply" && req.method === "POST") {
@@ -9812,7 +10188,8 @@ async function handleRequest(req, env) {
       ));
       const studentLectureIds = new Set(studentLectures.map(lecture => String(lecture.id)));
       const studentExams = exams.filter(exam =>
-        !exam.lecture_id || studentLectureIds.has(String(exam.lecture_id))
+        examMatchesStudentGroup(exam, student) &&
+        (!exam.lecture_id || studentLectureIds.has(String(exam.lecture_id)))
       );
       const submissions = await fsList(safeEnv, "submissions");
       const drafts = await fsList(safeEnv, "exam_drafts");
@@ -10213,25 +10590,43 @@ async function handleRequest(req, env) {
     try { fd = await req.formData(); } catch { return redirectRes("/student?section=exams&error=" + encodeURIComponent("تعذر قراءة إجابات الواجب.")); }
     const examId = String(fd.get("exam_id") || "");
     const actionType = String(fd.get("action_type") || "finish");
+    if (!["save", "finish"].includes(actionType)) {
+      return redirectRes("/student?section=exams&error=" + encodeURIComponent("نوع العملية غير صالح."));
+    }
     const ex = await fsGet(safeEnv, "exams", examId);
     if (!ex) return redirectRes("/student?section=exams&error=" + encodeURIComponent("الواجب غير موجود."));
-    if (ex.lecture_id) {
-      const [linkedLecture, lectures, exams, submissions] = await Promise.all([
-        fsGet(safeEnv, "lectures", ex.lecture_id),
-        fsList(safeEnv, "lectures"),
-        fsList(safeEnv, "exams"),
-        fsList(safeEnv, "submissions")
-      ]);
-      if (!canStudentAccessLecture(student, linkedLecture, lectures, exams, submissions)) {
-        return redirectRes("/student?section=exams&error=" + encodeURIComponent("هذا الواجب غير متاح لصفك أو فرعك حالياً، أو أن المحاضرة غير مفتوحة."));
-      }
+    const [lectures, exams, existingSubs] = await Promise.all([
+      fsList(safeEnv, "lectures"),
+      fsList(safeEnv, "exams"),
+      fsList(safeEnv, "submissions")
+    ]);
+    if (!canStudentAccessExam(student, ex, lectures, exams, existingSubs)) {
+      return redirectRes("/student?section=exams&error=" + encodeURIComponent("هذا الامتحان غير متاح لصفك أو فرعك حالياً، أو أن المحاضرة غير مفتوحة."));
+    }
+    const alreadySubmitted = existingSubs.some(s => String(s.student_phone) === String(student.phone) && String(s.exam_id) === String(examId));
+    if (alreadySubmitted) {
+      return redirectRes("/student?section=results&error=" + encodeURIComponent("تم تسليم هذا الامتحان مسبقاً ولا يمكن حله مرة أخرى."));
     }
 
     const questions = Array.isArray(ex.questions) ? ex.questions : [];
+    if (!questions.length || questions.some(q =>
+      !q || !Array.isArray(q.options) || q.options.length < 2 ||
+      !Number.isInteger(Number(q.correct_idx)) || Number(q.correct_idx) < 0 ||
+      Number(q.correct_idx) >= q.options.length
+    )) {
+      return redirectRes("/student?section=exams&error=" + encodeURIComponent("بيانات هذا الامتحان غير مكتملة. أبلغ الإدارة."));
+    }
     const answers = questions.map((_, i) => {
       const raw = fd.get(`q_${i}`);
       return raw === null || raw === undefined || raw === "" ? -1 : Number(raw);
     });
+    if (answers.some((answer, index) =>
+      !Number.isInteger(answer) || answer < -1 ||
+      (answer >= 0 && answer >= questions[index].options.length) ||
+      (actionType === "finish" && answer < 0)
+    )) {
+      return redirectRes("/student?section=exams&error=" + encodeURIComponent("أجب عن جميع الأسئلة باختيار صحيح قبل التسليم، أو احفظ كمسودة."));
+    }
 
     const draftId = `${student.phone}_${examId}`;
 
@@ -10243,12 +10638,6 @@ async function handleRequest(req, env) {
         updated_at: new Date().toISOString()
       });
       return redirectRes("/student?section=exams&notice=" + encodeURIComponent("تم حفظ الواجب كمسودة. يمكنك استكماله في أي وقت."));
-    }
-
-    const existingSubs = await fsList(safeEnv, "submissions");
-    const alreadySubmitted = existingSubs.some(s => String(s.student_phone) === String(student.phone) && String(s.exam_id) === String(examId));
-    if (alreadySubmitted) {
-      return redirectRes("/student?section=results&error=" + encodeURIComponent("تم تسليم هذا الواجب مسبقاً ولا يمكن حله مرة أخرى."));
     }
 
     let score = 0;
@@ -10469,6 +10858,7 @@ async function handleRequest(req, env) {
       can_attendance: String(fd.get("can_attendance") || "") === "yes",
       can_manage_results: String(fd.get("can_manage_results") || "") === "yes",
       can_edit_students: String(fd.get("can_edit_students") || "") === "yes",
+      can_reset_student_passwords: String(fd.get("can_reset_student_passwords") || "") === "yes",
       can_generate_codes: String(fd.get("can_generate_codes") || "") === "yes",
       active_session_id: "",
       created_at: new Date().toISOString()
@@ -10498,6 +10888,7 @@ async function handleRequest(req, env) {
     member.can_attendance = String(fd.get("can_attendance") || "") === "yes";
     member.can_manage_results = String(fd.get("can_manage_results") || "") === "yes";
     member.can_edit_students = String(fd.get("can_edit_students") || "") === "yes";
+    member.can_reset_student_passwords = String(fd.get("can_reset_student_passwords") || "") === "yes";
     member.can_generate_codes = String(fd.get("can_generate_codes") || "") === "yes";
     member.active_session_id = "";
     await fsSet(safeEnv, "team_members", teamId, member);
@@ -10869,19 +11260,54 @@ async function handleRequest(req, env) {
     const title = String(fd.get("title") || "").trim();
     const branch = String(fd.get("branch") || BRANCHES[0]).trim();
     const lectureId = String(fd.get("lecture_id") || "").trim();
+    const examType = String(fd.get("exam_type") || "standard");
+    const grade = String(fd.get("grade") || "").trim();
+    const track = String(fd.get("track") || "").trim();
     const questionsJson = String(fd.get("questions_json") || "[]");
 
     let questions = [];
     try {
       const parsed = JSON.parse(questionsJson);
-      if (Array.isArray(parsed)) questions = parsed;
+      if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(q =>
+          q && typeof q === "object" &&
+          String(q.image_url || "").length <= Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 128 &&
+          (String(q.text || "").trim() || String(q.image_url || "")) &&
+          Array.isArray(q.options) && q.options.length >= 2 &&
+          q.options.every(option => typeof option === "string" && option.trim().length > 0) &&
+          Number.isInteger(Number(q.correct_idx)) && Number(q.correct_idx) >= 0 && Number(q.correct_idx) < q.options.length &&
+          (!q.image_url || (
+            /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(String(q.image_url)) &&
+            imageDataUrlSize(String(q.image_url)) <= MAX_IMAGE_BYTES
+          ))
+      )) {
+        questions = parsed.map(q => ({
+          text: String(q.text || "").trim() || "سؤال صورة",
+          image_url: String(q.image_url || ""),
+          options: q.options.map(option => option.trim()),
+          correct_idx: Number(q.correct_idx)
+        }));
+      }
     } catch {}
 
+    if (!title || !BRANCHES.includes(branch) || !["standard", "comprehensive"].includes(examType) ||
+      (grade && !GRADES.includes(grade)) || (track && !TRACKS.includes(track)) ||
+      (examType === "comprehensive" && (!grade || !track)) || !questions.length) {
+      return redirectRes("/admin?section=exams&error=" + encodeURIComponent("تحقق من عنوان الاختبار والفرع والصف والشعبة والأسئلة والإجابة الصحيحة."));
+    }
+    if (lectureId) {
+      const linkedLecture = await fsGet(safeEnv, "lectures", lectureId);
+      if (!linkedLecture || linkedLecture.branch !== branch || (grade && linkedLecture.grade !== grade) || (track && linkedLecture.track !== track)) {
+        return redirectRes("/admin?section=exams&error=" + encodeURIComponent("المحاضرة المرتبطة لا تطابق الفرع أو الصف أو الشعبة المحددة."));
+      }
+    }
     if (title && questions.length > 0) {
       const id = "ex_" + Date.now();
       await fsSet(safeEnv, "exams", id, {
         title,
         branch,
+        exam_type: examType,
+        grade,
+        track,
         lecture_id: lectureId,
         questions
       });
