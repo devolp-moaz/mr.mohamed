@@ -3694,7 +3694,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       if (!overlay) return;
 
       const storageKey = "studentPageLoadingStartedAt";
-      const duration = 4000;
+      const duration = 2000;
       function showLoader() {
         overlay.classList.add("is-visible");
         overlay.setAttribute("aria-hidden", "false");
