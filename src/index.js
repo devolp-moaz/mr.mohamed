@@ -3458,9 +3458,9 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     }
     .footer-admin-menu a:hover { background: var(--surface-soft); color: var(--accent); }
     body .btn {
-      border: 5px solid #b80000 !important;
+      border: 5px solid #071a38 !important;
       border-radius: 30px !important;
-      background: #e50000 !important;
+      background: #123766 !important;
       color: #fff !important;
       box-shadow:
         inset 6px 6px 10px rgba(255, 255, 255, 0.35),
@@ -3488,14 +3488,21 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
         inset -2px -2px 1px rgba(255, 255, 255, 0.5) !important;
     }
     body .btn:focus-visible {
-      outline: 3px solid #fff;
+      outline: 3px solid #9fc5ff;
       outline-offset: 3px;
     }
+    body .btn .btn-letter {
+      position: relative;
+      z-index: 1;
+      display: inline-block;
+      transition: transform 0.3s ease-out;
+    }
+    body .btn:hover .btn-letter { transform: translateY(-7px); }
   </style>
 </head>
 <body>
   <div id="screenBlackoutGuard" aria-hidden="true"></div>
-  <div class="page-loading-overlay" id="pageLoadingOverlay" data-student-navigation="${student && !isStaff ? "true" : "false"}" aria-hidden="true">
+  <div class="page-loading-overlay" id="pageLoadingOverlay" aria-hidden="true">
     <div class="pl" role="status" aria-live="polite">
       ${Array.from({ length: 12 }, (_, index) => `<div class="pl__dot" style="--angle:${-index * 30}deg;--reverse-angle:${index * 30}deg;--delay:${-index / 6}s" aria-hidden="true"></div>`).join("")}
       <div class="pl__text">جاري التحميل...</div>
@@ -3729,30 +3736,59 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
 
       const storageKey = "studentPageLoadingStartedAt";
       const duration = 2000;
+      let hideTimer = 0;
       function showLoader() {
         overlay.classList.add("is-visible");
         overlay.setAttribute("aria-hidden", "false");
       }
       function hideLoader() {
+        window.clearTimeout(hideTimer);
+        hideTimer = 0;
         overlay.classList.remove("is-visible");
         overlay.setAttribute("aria-hidden", "true");
       }
+      function startLoader(time = duration) {
+        window.clearTimeout(hideTimer);
+        showLoader();
+        hideTimer = window.setTimeout(hideLoader, time);
+      }
+      function markNavigation() {
+        try {
+          sessionStorage.setItem(storageKey, String(Date.now()));
+        } catch (error) {
+          console.error("تعذر حفظ حالة التحميل قبل الانتقال.", error);
+        }
+        startLoader();
+      }
+      window.startPageNavigationLoader = markNavigation;
 
       try {
         const startedAt = Number(sessionStorage.getItem(storageKey));
         if (Number.isFinite(startedAt) && startedAt > 0) {
-          const remaining = duration - (Date.now() - startedAt);
+          const remaining = duration - Math.max(0, Date.now() - startedAt);
           sessionStorage.removeItem(storageKey);
           if (remaining > 0) {
-            showLoader();
-            window.setTimeout(hideLoader, remaining);
+            startLoader(remaining);
           }
         }
       } catch (error) {
         console.error("تعذر استعادة حالة التحميل.", error);
       }
 
-      if (overlay.dataset.studentNavigation !== "true") return;
+      window.addEventListener("pageshow", function (event) {
+        if (!event.persisted) return;
+        try {
+          sessionStorage.removeItem(storageKey);
+        } catch (error) {
+          console.error("تعذر مسح حالة التحميل بعد الرجوع للصفحة.", error);
+        }
+        startLoader();
+      });
+      if (typeof performance.getEntriesByType === "function" &&
+          performance.getEntriesByType("navigation")[0]?.type === "back_forward") {
+        startLoader();
+      }
+
       document.addEventListener("click", function (event) {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         if (!(event.target instanceof Element)) return;
@@ -3763,13 +3799,72 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
         if (destination.origin !== window.location.origin ||
             (destination.pathname === window.location.pathname && destination.search === window.location.search)) return;
 
-        try {
-          sessionStorage.setItem(storageKey, String(Date.now()));
-        } catch (error) {
-          console.error("تعذر حفظ حالة التحميل قبل الانتقال.", error);
-        }
-        showLoader();
+        markNavigation();
       });
+
+      document.addEventListener("submit", function (event) {
+        if (event.defaultPrevented || !(event.target instanceof HTMLFormElement)) return;
+        const form = event.target;
+        if (form.method.toLowerCase() === "dialog" || form.target && form.target !== "_self") return;
+        const destination = new URL(form.action || window.location.href, window.location.href);
+        if (destination.origin === window.location.origin) markNavigation();
+      });
+    })();
+
+    (function setupButtonLetterMotion() {
+      const segmenter = typeof Intl.Segmenter === "function"
+        ? new Intl.Segmenter("ar", { granularity: "grapheme" })
+        : null;
+
+      function animateButtonText(button) {
+        const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+        const textNodes = [];
+        while (walker.nextNode()) {
+          const node = walker.currentNode;
+          if (!node.nodeValue.trim() || node.parentElement?.closest(".btn-letter, svg")) continue;
+          textNodes.push(node);
+        }
+
+        textNodes.forEach(function (node) {
+          const characters = segmenter
+            ? Array.from(segmenter.segment(node.nodeValue), part => part.segment)
+            : Array.from(node.nodeValue);
+          const fragment = document.createDocumentFragment();
+          let letterIndex = 0;
+          characters.forEach(function (character) {
+            if (!character.trim()) {
+              fragment.appendChild(document.createTextNode(character));
+              return;
+            }
+            const letter = document.createElement("span");
+            letter.className = "btn-letter";
+            letter.style.transitionDelay = String(Math.min(letterIndex * 35, 420)) + "ms";
+            letter.textContent = character;
+            fragment.appendChild(letter);
+            letterIndex++;
+          });
+          node.replaceWith(fragment);
+        });
+      }
+
+      document.querySelectorAll(".btn").forEach(animateButtonText);
+      const observer = new MutationObserver(function (mutations) {
+        const affectedButtons = new Set();
+        mutations.forEach(function (mutation) {
+          const parent = mutation.target instanceof Element
+            ? mutation.target
+            : mutation.target.parentElement;
+          const button = parent?.closest(".btn");
+          if (button) affectedButtons.add(button);
+          mutation.addedNodes.forEach(function (node) {
+            if (!(node instanceof Element)) return;
+            if (node.matches(".btn")) affectedButtons.add(node);
+            node.querySelectorAll(".btn").forEach(item => affectedButtons.add(item));
+          });
+        });
+        affectedButtons.forEach(animateButtonText);
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
     })();
 
     document.addEventListener("input", function (event) {
@@ -4436,6 +4531,7 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
           if (!res.ok) return;
           const data = await res.json();
           if (data.kicked) {
+            window.startPageNavigationLoader?.();
             window.location.href = data.redirect || "/student?tab=login";
           }
         } catch {} finally {
