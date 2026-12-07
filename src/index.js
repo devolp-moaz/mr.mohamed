@@ -3458,9 +3458,9 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     }
     .footer-admin-menu a:hover { background: var(--surface-soft); color: var(--accent); }
     body .btn {
-      border: 5px solid #071a38 !important;
+      border: 5px solid #71380e !important;
       border-radius: 30px !important;
-      background: #123766 !important;
+      background: #b85c16 !important;
       color: #fff !important;
       box-shadow:
         inset 6px 6px 10px rgba(255, 255, 255, 0.35),
@@ -3488,16 +3488,9 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
         inset -2px -2px 1px rgba(255, 255, 255, 0.5) !important;
     }
     body .btn:focus-visible {
-      outline: 3px solid #9fc5ff;
+      outline: 3px solid #ffd08a;
       outline-offset: 3px;
     }
-    body .btn .btn-letter {
-      position: relative;
-      z-index: 1;
-      display: inline-block;
-      transition: transform 0.3s ease-out;
-    }
-    body .btn:hover .btn-letter { transform: translateY(-7px); }
   </style>
 </head>
 <body>
@@ -3809,62 +3802,6 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
         const destination = new URL(form.action || window.location.href, window.location.href);
         if (destination.origin === window.location.origin) markNavigation();
       });
-    })();
-
-    (function setupButtonLetterMotion() {
-      const segmenter = typeof Intl.Segmenter === "function"
-        ? new Intl.Segmenter("ar", { granularity: "grapheme" })
-        : null;
-
-      function animateButtonText(button) {
-        const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
-        const textNodes = [];
-        while (walker.nextNode()) {
-          const node = walker.currentNode;
-          if (!node.nodeValue.trim() || node.parentElement?.closest(".btn-letter, svg")) continue;
-          textNodes.push(node);
-        }
-
-        textNodes.forEach(function (node) {
-          const characters = segmenter
-            ? Array.from(segmenter.segment(node.nodeValue), part => part.segment)
-            : Array.from(node.nodeValue);
-          const fragment = document.createDocumentFragment();
-          let letterIndex = 0;
-          characters.forEach(function (character) {
-            if (!character.trim()) {
-              fragment.appendChild(document.createTextNode(character));
-              return;
-            }
-            const letter = document.createElement("span");
-            letter.className = "btn-letter";
-            letter.style.transitionDelay = String(Math.min(letterIndex * 35, 420)) + "ms";
-            letter.textContent = character;
-            fragment.appendChild(letter);
-            letterIndex++;
-          });
-          node.replaceWith(fragment);
-        });
-      }
-
-      document.querySelectorAll(".btn").forEach(animateButtonText);
-      const observer = new MutationObserver(function (mutations) {
-        const affectedButtons = new Set();
-        mutations.forEach(function (mutation) {
-          const parent = mutation.target instanceof Element
-            ? mutation.target
-            : mutation.target.parentElement;
-          const button = parent?.closest(".btn");
-          if (button) affectedButtons.add(button);
-          mutation.addedNodes.forEach(function (node) {
-            if (!(node instanceof Element)) return;
-            if (node.matches(".btn")) affectedButtons.add(node);
-            node.querySelectorAll(".btn").forEach(item => affectedButtons.add(item));
-          });
-        });
-        affectedButtons.forEach(animateButtonText);
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
     })();
 
     document.addEventListener("input", function (event) {
