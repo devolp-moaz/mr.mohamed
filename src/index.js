@@ -3654,10 +3654,10 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       position: relative;
       overflow: hidden;
       border: 1px solid rgba(255, 255, 255, 0.2) !important;
-      border-radius: 14px !important;
+      border-radius: 999px !important;
       background: linear-gradient(135deg, #4968e8, #3048b8) !important;
       color: #fff !important;
-      box-shadow: 0 8px 20px rgba(57, 79, 181, 0.22) !important;
+      box-shadow: 0 4px 0 #263b9a, 0 10px 22px rgba(57, 79, 181, 0.24) !important;
       text-shadow: none !important;
       transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease !important;
     }
@@ -3669,17 +3669,24 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
     }
     body .btn-red:not(.footer-dev-trigger) {
       background: linear-gradient(135deg, #f06b7d, #cf3455) !important;
-      box-shadow: 0 8px 20px rgba(207, 52, 85, 0.2) !important;
+      box-shadow: 0 4px 0 #a82743, 0 10px 20px rgba(207, 52, 85, 0.24) !important;
     }
     body .btn-gold:not(.footer-dev-trigger) {
       background: linear-gradient(135deg, #43c6b5, #229c9b) !important;
       color: #082f36 !important;
+      box-shadow: 0 4px 0 #16786f, 0 10px 20px rgba(34, 156, 155, 0.24) !important;
     }
     body button:not(.footer-dev-trigger):not(:disabled):hover,
     body .btn:not(.footer-dev-trigger):hover {
       animation: buttonHoverMotion 0.34s cubic-bezier(0.2, 0.8, 0.25, 1) both;
       filter: brightness(1.08);
-      box-shadow: 0 13px 28px rgba(57, 79, 181, 0.3) !important;
+      box-shadow: 0 5px 0 #263b9a, 0 15px 28px rgba(57, 79, 181, 0.3) !important;
+    }
+    body .btn-red:not(.footer-dev-trigger):hover {
+      box-shadow: 0 5px 0 #a82743, 0 15px 28px rgba(207, 52, 85, 0.3) !important;
+    }
+    body .btn-gold:not(.footer-dev-trigger):hover {
+      box-shadow: 0 5px 0 #16786f, 0 15px 28px rgba(34, 156, 155, 0.3) !important;
     }
     body button:not(.footer-dev-trigger):not(:disabled):active,
     body .btn:not(.footer-dev-trigger):active {
@@ -5367,6 +5374,156 @@ function renderLanding(settings) {
     </div>
   </div>
 </div>`;
+}
+
+function renderLandingIntro(settings) {
+  return `
+  <style>
+    body.landing-intro-active { overflow: hidden; }
+    .landing-intro-content { opacity: 0; visibility: hidden; }
+    .landing-intro-content.is-visible { opacity: 1; visibility: visible; transition: opacity .65s ease; }
+    .landing-intro {
+      position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center;
+      overflow: hidden; background: radial-gradient(ellipse at center, #285650 0%, #102d39 72%);
+      color: #fff; perspective: 1300px; animation: intro-light 5.8s ease forwards;
+    }
+    .landing-intro-book { position: relative; width: min(76vw, 370px); height: min(64vh, 470px); min-height: 330px; perspective: 1200px; }
+    .landing-intro-pages, .landing-intro-page {
+      position: absolute; inset: 9px 5px 8px 17px; border-radius: 5px 15px 15px 5px;
+      background: repeating-linear-gradient(0deg, #f8f2df 0 2px, #d9cfb8 3px 4px);
+      box-shadow: 8px 10px 24px #071a20a6;
+    }
+    .landing-intro-leaf {
+      position: absolute; z-index: 3; inset: 9px 5px 8px 17px; border-radius: 5px 15px 15px 5px;
+      background: linear-gradient(90deg, #d6c9aa, #fff8e6 12%, #f8f2df 86%, #dacba9);
+      box-shadow: 5px 4px 12px #071a204d; transform-origin: left center; backface-visibility: hidden;
+      animation: intro-page-flip .48s cubic-bezier(.45,.05,.2,1) forwards;
+    }
+    .landing-intro-leaf:nth-of-type(2) { animation-delay: 1.32s; }
+    .landing-intro-leaf:nth-of-type(3) { animation-delay: 1.58s; }
+    .landing-intro-leaf:nth-of-type(4) { animation-delay: 1.84s; }
+    .landing-intro-page { z-index: 2; display: grid; place-items: center; overflow: hidden; background: #f8f2df; }
+    .landing-intro-page img { width: 100%; height: 100%; object-fit: cover; opacity: 0; animation: intro-photo 5.8s ease forwards; animation-delay: .35s; }
+    .landing-intro-cover {
+      position: absolute; z-index: 4; inset: 0 13px 0 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 12px; padding: 26px 18px;
+      border: 5px double #d6b66f; border-radius: 5px 16px 16px 5px;
+      background: radial-gradient(circle at 50% 32%, #28675d, #123b3e 72%);
+      box-shadow: inset 8px 0 12px #ffffff12, 12px 17px 30px #071a20a8;
+      transform-origin: left center; backface-visibility: hidden;
+      animation: intro-cover-open 1.15s cubic-bezier(.5,.05,.2,1) forwards; animation-delay: 1.25s;
+    }
+    .landing-intro-cover::before { content: ""; position: absolute; inset: 12px; border: 1px solid #d6b66f9c; border-radius: 3px 10px 10px 3px; }
+    .landing-intro-cover h1 { z-index: 1; margin: 0; color: #f4d98e; font-size: clamp(2.2rem, 9vw, 3.5rem); font-weight: 900; text-align: center; text-shadow: 0 4px 16px #071a20; }
+    .landing-intro-cover p { z-index: 1; margin: 0; color: #fff8e4; font-family: "Aref Ruqaa", serif; font-size: clamp(1.2rem, 5vw, 1.8rem); font-weight: 700; }
+    .landing-intro-ornament { z-index: 1; color: #e2c47a; font-size: 2rem; }
+    .landing-intro-caption {
+      position: absolute; right: 0; bottom: -62px; left: 0; margin: 0;
+      color: #fff8e4; text-align: center; font-weight: 800; font-size: clamp(1rem, 4vw, 1.2rem);
+      opacity: 0; animation: intro-greeting 5.8s ease forwards;
+    }
+    .landing-intro-flash { position: absolute; inset: 0; z-index: 2; background: #fff; opacity: 0; pointer-events: none; animation: intro-flash 5.8s ease forwards; }
+    @keyframes intro-cover-open { 0% { transform: rotateY(0); } 100% { transform: rotateY(-158deg); } }
+    @keyframes intro-page-flip { 0% { transform: rotateY(0); } 100% { transform: rotateY(-165deg); } }
+    @keyframes intro-photo { 0%, 20% { opacity: 0; transform: scale(1.08); } 42%, 76% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
+    @keyframes intro-greeting { 0%, 82% { opacity: 0; transform: translateY(10px); } 88%, 98% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; } }
+    @keyframes intro-flash { 0%, 72% { opacity: 0; } 78% { opacity: 1; } 84%, 100% { opacity: 0; } }
+    @keyframes intro-light { 0%, 96% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; pointer-events: none; } }
+    @media (prefers-reduced-motion: reduce) {
+      .landing-intro, .landing-intro-cover, .landing-intro-page img, .landing-intro-caption, .landing-intro-flash {
+        animation-duration: 1.5s; animation-delay: 0s;
+      }
+      .landing-intro-leaf { display: none; }
+    }
+    @media (max-width: 600px) {
+      .landing-intro-book {
+        width: min(78vw, 320px); height: min(55vh, 380px); min-height: 220px;
+        transform: translateY(-18px);
+      }
+      .landing-intro-cover { gap: 9px; padding: 18px 12px; }
+      .landing-intro-cover h1 { font-size: clamp(1.9rem, 8vw, 2.4rem); }
+      .landing-intro-cover p { font-size: clamp(1.05rem, 4.6vw, 1.35rem); }
+      .landing-intro-ornament { font-size: 1.6rem; }
+      .landing-intro-caption { bottom: -44px; padding: 0 8px; font-size: .9rem; line-height: 1.55; }
+
+      .page-layer > .topbar { min-height: 0; padding: 10px 12px; gap: 8px; justify-content: center; }
+      .page-layer > .topbar > .brand-box { flex: 1 1 100%; justify-content: center; gap: 9px; }
+      .page-layer > .topbar > .brand-box .brand-logo-badge { width: 48px; height: 48px; flex: 0 0 48px; border-radius: 14px; }
+      .page-layer > .topbar > .brand-box > div { min-width: 0; }
+      .page-layer > .topbar > .brand-box .brand-thuluth-name { font-size: .94rem; }
+      .page-layer > .topbar > .brand-box .muted { font-size: .67rem !important; line-height: 1.5; }
+      .page-layer > .topbar > div:last-child { width: 100%; justify-content: center; gap: 6px !important; }
+      .page-layer > .topbar > div:last-child > .btn { min-height: 38px; padding: 7px 10px; font-size: .73rem; }
+
+      .landing-hero-box { margin-top: 12px; padding: 0 10px; }
+      .landing-hero-card { gap: 16px; padding: 15px; border-radius: 20px; }
+      .hero-teacher-frame { width: 100%; max-width: 280px; height: min(78vw, 290px); min-height: 0; padding: 8px; border-radius: 20px; }
+      .hero-teacher-frame img { max-height: 100%; }
+      .hero-neon-text {
+        bottom: 7px; min-width: 0; max-width: calc(100% - 16px); padding: 5px 9px;
+        white-space: normal; text-align: center; font-size: .78rem; line-height: 1.45;
+      }
+      .hero-title { margin-top: 10px; font-size: clamp(1.65rem, 7vw, 2.1rem); line-height: 1.42; }
+      .hero-subtitle { font-size: 1rem; line-height: 1.6; }
+      .hero-description { margin-top: 10px; font-size: .86rem; line-height: 1.8; }
+      .hero-actions { display: grid; grid-template-columns: 1fr; gap: 9px; margin-top: 16px; }
+      .hero-actions .btn { width: 100%; min-width: 0; min-height: 46px; padding: 10px 12px; }
+      .hero-trust-row { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 14px; }
+      .hero-trust-item { font-size: .76rem; }
+
+      .landing-stats { gap: 8px; margin-top: 12px; padding: 0 10px; }
+      .landing-stat { padding: 14px 8px; border-radius: 15px; }
+      .landing-stat strong { font-size: 1.35rem; }
+      .landing-stat span { font-size: .72rem; line-height: 1.5; }
+      .landing-start-section, .landing-journey, .landing-cta { margin-top: 14px; padding: 0 10px; }
+      .landing-start-section .card, .landing-journey .card { padding: 16px !important; border-radius: 19px; }
+      .landing-feature-grid { gap: 9px; margin-top: 12px; }
+      .landing-feature { min-height: 0; gap: 10px; padding: 13px; border-radius: 15px; }
+      .landing-feature-icon { flex-basis: 38px; width: 38px; height: 38px; font-size: 1.1rem; }
+      .landing-feature strong { font-size: .9rem; }
+      .landing-feature p { font-size: .78rem; line-height: 1.65; }
+      .journey-step { min-height: 0; padding: 15px; border-radius: 16px; }
+      .landing-cta-box { padding: 21px 14px; border-radius: 20px; }
+      .landing-cta-box > div > .btn { flex: 1 1 100%; width: 100%; min-width: 0 !important; min-height: 46px; }
+    }
+    @media (max-width: 600px) and (max-height: 450px) {
+      .landing-intro-book { width: min(54vw, 250px); height: min(58vh, 240px); min-height: 180px; transform: translateY(-8px); }
+      .landing-intro-caption { bottom: -40px; }
+    }
+  </style>
+  <div class="landing-intro" id="landingIntro" role="status" aria-live="polite">
+    <div class="landing-intro-book" aria-label="كتاب النحو الأزهري">
+      <div class="landing-intro-pages"></div>
+      <div class="landing-intro-leaf" aria-hidden="true"></div>
+      <div class="landing-intro-leaf" aria-hidden="true"></div>
+      <div class="landing-intro-leaf" aria-hidden="true"></div>
+      <div class="landing-intro-page">
+        <img src="${esc(settings.teacher_image)}" alt="الأستاذ محمد يوسف" />
+      </div>
+      <div class="landing-intro-cover">
+        <span class="landing-intro-ornament" aria-hidden="true">✦</span>
+        <h1>النحو الأزهري</h1>
+        <p>مع محمد يوسف</p>
+        <span class="landing-intro-ornament" aria-hidden="true">۞</span>
+      </div>
+      <p class="landing-intro-caption">أهلاً بك في رحلتك التعليمية مع الأستاذ محمد يوسف</p>
+    </div>
+    <div class="landing-intro-flash" aria-hidden="true"></div>
+  </div>
+  <div class="landing-intro-content" id="landingIntroContent">${renderLanding(settings)}</div>
+  <script>
+    (function () {
+      document.body.classList.add("landing-intro-active");
+      var intro = document.getElementById("landingIntro");
+      var content = document.getElementById("landingIntroContent");
+      var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.setTimeout(function () {
+        intro?.remove();
+        content?.classList.add("is-visible");
+        document.body.classList.remove("landing-intro-active");
+      }, reducedMotion ? 1500 : 5800);
+    })();
+  </script>`;
 }
 
 function renderStudentAuth(settings, authTab, step, draft, error, notice) {
@@ -9247,8 +9404,9 @@ async function handleRequest(req, env) {
   }
 
   if (path === "/") {
+    if (student) return redirectRes("/student");
     return htmlRes(
-      renderLayout("الرئيسية", settings, student, isStaff, renderLanding(settings), {
+      renderLayout("الرئيسية", settings, student, isStaff, renderLandingIntro(settings), {
         showArabicAssistant: Boolean(student && !isStaff)
       })
     );
@@ -9636,8 +9794,10 @@ async function handleRequest(req, env) {
   }
 
   if (path === "/student") {
-    const forceAuthMode = url.searchParams.has("tab");
-    if (student && !forceAuthMode) {
+    if (student && url.searchParams.has("tab")) {
+      return redirectRes("/student");
+    }
+    if (student) {
       const section = url.searchParams.get("section") || "dashboard";
       const branch = url.searchParams.get("branch") || "";
       const forumBranch = url.searchParams.get("forum_branch") || BRANCHES[0];
