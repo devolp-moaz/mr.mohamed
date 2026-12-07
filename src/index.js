@@ -1099,6 +1099,104 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       overflow-x: hidden;
       transition: background-color 0.28s ease, color 0.22s ease;
     }
+    .page-loading-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 3000;
+      display: grid;
+      place-items: center;
+      background: rgba(14, 32, 40, 0.94);
+      color: #fff;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.2s ease, visibility 0.2s ease;
+    }
+    .page-loading-overlay.is-visible {
+      opacity: 1;
+      visibility: visible;
+    }
+    .pl {
+      position: relative;
+      display: flex;
+      width: 14em;
+      height: 14em;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      box-shadow: 2em 0 2em rgba(0, 0, 0, 0.2) inset, -2em 0 2em rgba(255, 255, 255, 0.1) inset;
+      color: #fff;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      transform: rotateX(30deg) rotateZ(45deg);
+    }
+    .pl__dot {
+      position: absolute;
+      top: calc(50% - 0.75em);
+      left: calc(50% - 0.75em);
+      width: 1.5em;
+      height: 1.5em;
+      border-radius: 50%;
+      animation: loadingShadow 2s infinite;
+      animation-delay: var(--delay);
+      box-shadow: 0.1em 0.1em 0 0.1em #000, 0.3em 0 0.3em rgba(0, 0, 0, 0.5);
+      transform: rotate(var(--angle)) translateX(5em) rotate(var(--reverse-angle));
+    }
+    .pl__dot::before,
+    .pl__dot::after {
+      position: absolute;
+      left: 0;
+      display: block;
+      width: inherit;
+      content: "";
+      animation-duration: 2s;
+      animation-iteration-count: infinite;
+      animation-delay: var(--delay);
+    }
+    .pl__dot::before {
+      z-index: 1;
+      height: inherit;
+      border-radius: inherit;
+      background: #102d39;
+      box-shadow: 0.05em 0 0.1em rgba(255, 255, 255, 0.2) inset;
+      animation-name: loadingPushInOut;
+    }
+    .pl__dot::after {
+      bottom: 0;
+      height: 3em;
+      border-radius: 0.75em;
+      background: #73b7aa;
+      box-shadow: 0.1em 0.3em 0.2em rgba(255, 255, 255, 0.4) inset, 0 -0.4em 0.2em #2e3138 inset, 0 -1em 0.25em rgba(0, 0, 0, 0.3) inset;
+      clip-path: polygon(0 75%, 100% 75%, 100% 100%, 0 100%);
+      transform: rotate(-45deg);
+      transform-origin: 50% 2.25em;
+      animation-name: loadingPushOut;
+    }
+    .pl__text {
+      position: relative;
+      max-width: 7rem;
+      font-size: 0.75em;
+      text-align: center;
+      text-shadow: 0 0 0.1em rgba(255, 255, 255, 0.6);
+      transform: rotateZ(-45deg);
+    }
+    @keyframes loadingShadow {
+      25% { box-shadow: 0.1em 0.1em 0 0.1em #000, 0.8em 0 0.8em rgba(0, 0, 0, 0.5); }
+      50%, to { box-shadow: 0.1em 0.1em 0 0.1em #000, 0.3em 0 0.3em rgba(0, 0, 0, 0.3); }
+    }
+    @keyframes loadingPushInOut {
+      25% { background: #e1c68e; transform: translate(-71%, -71%); }
+      50%, to { background: #102d39; transform: translate(0, 0); }
+    }
+    @keyframes loadingPushOut {
+      25% { background: #73b7aa; clip-path: polygon(0 25%, 100% 25%, 100% 100%, 0 100%); }
+      50%, to { background: #102d39; clip-path: polygon(0 75%, 100% 75%, 100% 100%, 0 100%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .page-loading-overlay { transition: none; }
+      .pl__dot,
+      .pl__dot::before,
+      .pl__dot::after { animation: none; }
+    }
     body:not(.dark) {
       background:
         radial-gradient(ellipse at 12% 18%, rgba(255, 255, 255, 0.96) 0 5%, transparent 16%),
@@ -3363,6 +3461,12 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
 </head>
 <body>
   <div id="screenBlackoutGuard" aria-hidden="true"></div>
+  <div class="page-loading-overlay" id="pageLoadingOverlay" data-student-navigation="${student && !isStaff ? "true" : "false"}" aria-hidden="true">
+    <div class="pl" role="status" aria-live="polite">
+      ${Array.from({ length: 12 }, (_, index) => `<div class="pl__dot" style="--angle:${-index * 30}deg;--reverse-angle:${index * 30}deg;--delay:${-index / 6}s" aria-hidden="true"></div>`).join("")}
+      <div class="pl__text">جاري التحميل...</div>
+    </div>
+  </div>
   ${showFloatingJakhWord ? `
     <div id="thuluthBg" aria-label="العناصر المتحركة">
       <div class="thuluth-word-wrap" id="thuluthWordWrap">
@@ -3585,6 +3689,55 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
   </div>
 
   <script>
+    (function setupStudentPageLoader() {
+      const overlay = document.getElementById("pageLoadingOverlay");
+      if (!overlay) return;
+
+      const storageKey = "studentPageLoadingStartedAt";
+      const duration = 4000;
+      function showLoader() {
+        overlay.classList.add("is-visible");
+        overlay.setAttribute("aria-hidden", "false");
+      }
+      function hideLoader() {
+        overlay.classList.remove("is-visible");
+        overlay.setAttribute("aria-hidden", "true");
+      }
+
+      try {
+        const startedAt = Number(sessionStorage.getItem(storageKey));
+        if (Number.isFinite(startedAt) && startedAt > 0) {
+          const remaining = duration - (Date.now() - startedAt);
+          sessionStorage.removeItem(storageKey);
+          if (remaining > 0) {
+            showLoader();
+            window.setTimeout(hideLoader, remaining);
+          }
+        }
+      } catch (error) {
+        console.error("تعذر استعادة حالة التحميل.", error);
+      }
+
+      if (overlay.dataset.studentNavigation !== "true") return;
+      document.addEventListener("click", function (event) {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (!(event.target instanceof Element)) return;
+        const link = event.target.closest("a[href]");
+        if (!(link instanceof HTMLAnchorElement) || link.target && link.target !== "_self" || link.hasAttribute("download")) return;
+
+        const destination = new URL(link.href, window.location.href);
+        if (destination.origin !== window.location.origin ||
+            (destination.pathname === window.location.pathname && destination.search === window.location.search)) return;
+
+        try {
+          sessionStorage.setItem(storageKey, String(Date.now()));
+        } catch (error) {
+          console.error("تعذر حفظ حالة التحميل قبل الانتقال.", error);
+        }
+        showLoader();
+      });
+    })();
+
     document.addEventListener("input", function (event) {
       const input = event.target;
       if (!(input instanceof HTMLInputElement) || !input.matches('input[name="center_code"], input[name="student_code"]')) return;
