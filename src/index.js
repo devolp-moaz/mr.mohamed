@@ -3457,6 +3457,40 @@ function renderLayout(title, settings, student, isStaff, bodyHtml, options = {})
       font-weight: 800;
     }
     .footer-admin-menu a:hover { background: var(--surface-soft); color: var(--accent); }
+    body .btn {
+      border: 5px solid #b80000 !important;
+      border-radius: 30px !important;
+      background: #e50000 !important;
+      color: #fff !important;
+      box-shadow:
+        inset 6px 6px 10px rgba(255, 255, 255, 0.35),
+        inset -6px -6px 10px rgba(0, 0, 0, 0.3),
+        2px 2px 10px rgba(0, 0, 0, 0.3),
+        -2px -2px 10px rgba(255, 255, 255, 0.35) !important;
+      text-shadow: 1px 1px 1px rgba(255, 255, 255, 0.25), -1px -1px 1px rgba(0, 0, 0, 0.4);
+      transition: box-shadow 0.3s ease, transform 0.1s ease;
+    }
+    body .btn.btn-sm { border-width: 3px !important; }
+    body .btn::after { display: none; }
+    body .btn:hover {
+      transform: translateY(-2px);
+      filter: none;
+      box-shadow:
+        inset 6px 6px 10px rgba(255, 255, 255, 0.4),
+        inset -6px -6px 10px rgba(0, 0, 0, 0.25),
+        3px 4px 12px rgba(0, 0, 0, 0.32),
+        -2px -2px 10px rgba(255, 255, 255, 0.4) !important;
+    }
+    body .btn:active {
+      transform: scale(0.98);
+      box-shadow:
+        inset 2px 2px 1px rgba(0, 0, 0, 0.3),
+        inset -2px -2px 1px rgba(255, 255, 255, 0.5) !important;
+    }
+    body .btn:focus-visible {
+      outline: 3px solid #fff;
+      outline-offset: 3px;
+    }
   </style>
 </head>
 <body>
